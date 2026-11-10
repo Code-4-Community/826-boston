@@ -1,8 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import apiClient from '../../api/apiClient';
-import { ProductionInfo } from '../../types';
+import { Anthology, ProductionInfo } from '../../types';
 import EditableCell from './editable-cell';
 import './production-info-view.css';
+
+function getErrorMessage(err: unknown): string {
+  if (axios.isAxiosError(err)) {
+    const message = (
+      err.response?.data as { message?: string | string[] } | undefined
+    )?.message;
+    if (Array.isArray(message)) return message.join(', ');
+    if (message) return message;
+    return err.message;
+  }
+  return 'Something went wrong.';
+}
 
 interface Props {
   anthologyId: number;
@@ -10,6 +23,10 @@ interface Props {
   isbn?: string;
   // Owner, Manager and admins; everyone else sees the values read-only
   canEdit?: boolean;
+  releaseFormsOnFile?: boolean;
+  releaseFormsUrl?: string | null;
+  /** Called after release forms change so the status menu stays in sync. */
+  onAnthologyChange?: (anthology: Anthology) => void;
 }
 
 const ProductionInfoView: React.FC<Props> = ({
@@ -17,6 +34,9 @@ const ProductionInfoView: React.FC<Props> = ({
   shopifyUrl: initialShopifyUrl,
   isbn: initialIsbn,
   canEdit = false,
+  releaseFormsOnFile,
+  releaseFormsUrl,
+  onAnthologyChange,
 }) => {
   const [productionInfo, setProductionInfo] = useState<ProductionInfo | null>(
     null,
@@ -24,6 +44,44 @@ const ProductionInfoView: React.FC<Props> = ({
   const [loading, setLoading] = useState(true);
   const [shopifyUrl, setShopifyUrl] = useState(initialShopifyUrl);
   const [isbn, setIsbn] = useState(initialIsbn);
+
+  const [formsOnFile, setFormsOnFile] = useState(!!releaseFormsOnFile);
+  const [formsUrl, setFormsUrl] = useState(releaseFormsUrl ?? '');
+  const [formsSaving, setFormsSaving] = useState(false);
+  const [formsError, setFormsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFormsOnFile(!!releaseFormsOnFile);
+  }, [releaseFormsOnFile]);
+
+  useEffect(() => {
+    setFormsUrl(releaseFormsUrl ?? '');
+  }, [releaseFormsUrl]);
+
+  const saveReleaseForms = async (body: Record<string, unknown>) => {
+    setFormsSaving(true);
+    try {
+      const updated = await apiClient.updateAnthology(anthologyId, body);
+      setFormsOnFile(!!updated.releaseFormsOnFile);
+      setFormsUrl(updated.releaseFormsUrl ?? '');
+      onAnthologyChange?.(updated);
+    } finally {
+      setFormsSaving(false);
+    }
+  };
+
+  const toggleReleaseForms = async (checked: boolean) => {
+    setFormsError(null);
+    try {
+      await saveReleaseForms({ releaseFormsOnFile: checked });
+    } catch (err) {
+      setFormsError(`Failed to save: ${getErrorMessage(err)}`);
+    }
+  };
+
+  // EditableCell shows its own error if this throws
+  const saveReleaseFormsUrl = (value: string) =>
+    saveReleaseForms({ releaseFormsUrl: value === '' ? null : value });
 
   useEffect(() => {
     setShopifyUrl(initialShopifyUrl);
@@ -162,6 +220,43 @@ const ProductionInfoView: React.FC<Props> = ({
               </td>
             </tr>
           ))}
+          <tr>
+            <th>Release Forms</th>
+            <td>
+              <label className="production-info-release-forms">
+                <input
+                  type="checkbox"
+                  checked={formsOnFile}
+                  disabled={!canEdit || formsSaving}
+                  onChange={(event) =>
+                    void toggleReleaseForms(event.target.checked)
+                  }
+                />
+                Release forms on file
+              </label>
+              {formsError && (
+                <span className="production-info-error">{formsError}</span>
+              )}
+            </td>
+          </tr>
+          <tr>
+            <th>Release Forms Link</th>
+            <td>
+              {canEdit ? (
+                <EditableCell
+                  value={formsUrl || null}
+                  placeholder="Add link (optional)."
+                  onSave={saveReleaseFormsUrl}
+                />
+              ) : formsUrl ? (
+                <a href={formsUrl} target="_blank" rel="noreferrer">
+                  {formsUrl}
+                </a>
+              ) : (
+                <span className="production-info-placeholder">—</span>
+              )}
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>

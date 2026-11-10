@@ -15,6 +15,7 @@ import {
   ParseFilePipe,
   MaxFileSizeValidator,
   FileTypeValidator,
+  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -44,6 +45,10 @@ import { InventoryHoldingService } from '../inventory-holding/inventory-holding.
 import { AnthologyInventoryDto } from '../inventory-holding/dto/anthology-inventory.dto';
 import { TrackerAnthologyDto } from './dtos/tracker-anthology.dto';
 import { UploadedFileType } from 'src/shared/types';
+import { isLibraryRequest } from './library-eligibility';
+
+// On @Public() routes the JWT guard still sets `user` when a valid token is sent
+type MaybeAuthedRequest = { user?: unknown };
 
 @ApiTags('Anthologies')
 @Controller('anthologies')
@@ -102,7 +107,10 @@ export class AnthologyController {
     if (dto.staffIds?.length && typeof request.user?.id !== 'number') {
       throw new UnauthorizedException('Log in to filter by staff');
     }
-    return this.anthologyService.findWithFilterSort(dto);
+    return this.anthologyService.findWithFilterSort(
+      dto,
+      isLibraryRequest(request.user, dto.library),
+    );
   }
 
   @ApiBearerAuth()
@@ -145,8 +153,11 @@ export class AnthologyController {
     },
   })
   @Get()
-  async getAllAnthologies(): Promise<Anthology[]> {
-    return this.anthologyService.findAll();
+  async getAllAnthologies(
+    @Query('library') library?: string,
+    @Req() req?: MaybeAuthedRequest,
+  ): Promise<Anthology[]> {
+    return this.anthologyService.findAll(isLibraryRequest(req?.user, library));
   }
 
   @Public()
@@ -183,8 +194,14 @@ export class AnthologyController {
   @Get(':id')
   async getAnthology(
     @Param('id', ParseIntPipe) id: number,
+    @Query('library') library?: string,
+    @Req() req?: MaybeAuthedRequest,
   ): Promise<Anthology> {
-    const anthology = await this.anthologyService.findOne(id);
+    // An ineligible publication 404s the same as a missing one
+    const anthology = await this.anthologyService.findOne(
+      id,
+      isLibraryRequest(req?.user, library),
+    );
 
     if (!anthology) {
       throw new NotFoundException(`Anthology with ID ${id} not found`);
@@ -237,8 +254,13 @@ export class AnthologyController {
   @Get(':id/inventory')
   async getAnthologyInventory(
     @Param('id', ParseIntPipe) id: number,
+    @Query('library') library?: string,
+    @Req() req?: MaybeAuthedRequest,
   ): Promise<AnthologyInventoryDto> {
-    const anthology = await this.anthologyService.findOne(id);
+    const anthology = await this.anthologyService.findOne(
+      id,
+      isLibraryRequest(req?.user, library),
+    );
 
     if (!anthology) {
       throw new NotFoundException(`Anthology with ID ${id} not found`);

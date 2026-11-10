@@ -125,7 +125,8 @@ export default function ArchivedPublications({
   useEffect(() => {
     if (mode !== 'archive') return;
 
-    const body = buildFilterSortBody(appliedFilters);
+    // The Library shows only eligible publications, even to logged-in staff
+    const body = { ...buildFilterSortBody(appliedFilters), library: true };
     apiClient
       .filterSortAnthologies(body)
       .then((data) => {

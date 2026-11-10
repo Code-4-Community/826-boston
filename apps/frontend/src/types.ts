@@ -189,6 +189,9 @@ export interface Anthology {
   triggers?: string[];
   ageCategories?: string[];
   stories?: Story[];
+  /** Required (with status Can Be Shared/Archived) for the public Library. */
+  releaseFormsOnFile?: boolean;
+  releaseFormsUrl?: string | null;
 }
 
 export enum AreaOfWork {

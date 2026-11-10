@@ -202,18 +202,30 @@ const PublicationDetailsView: React.FC<Props> = ({
               </button>
               {statusOpen && (
                 <div className="publication-status-menu">
-                  {STATUSES.map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => {
-                        saveImmediately('status', value);
-                        setStatusOpen(false);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  {STATUSES.map(([value, label]) => {
+                    // The API enforces this too; the UI just explains it
+                    const blocked =
+                      value === 'Can Be Shared' && !values.releaseFormsOnFile;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        disabled={blocked}
+                        onClick={() => {
+                          saveImmediately('status', value);
+                          setStatusOpen(false);
+                        }}
+                      >
+                        {label}
+                        {blocked && (
+                          <span className="publication-status-menu__reason">
+                            Mark release forms on file in Production &amp;
+                            Distribution first.
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
