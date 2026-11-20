@@ -47,7 +47,7 @@ export class TaskController {
   @ApiOperation({
     summary: 'Get tasks for an anthology',
     description:
-      'Retrieves all tasks for an anthology with the associated person in charge and attachments.',
+      'Retrieves all tasks for an anthology with the associated person in charge, attachments, parent task and sub-tasks.',
   })
   @ApiQuery({
     name: 'sort',
@@ -80,6 +80,8 @@ export class TaskController {
               fileUrl: 'tasks/attachments/First_Draft.pdf',
             },
           ],
+          parentTask: null,
+          subtasks: [{ id: 2, name: 'Review Draft', status: 'IN_PROGRESS' }],
         },
       ],
     },
@@ -151,6 +153,8 @@ export class TaskController {
         updatedAt: '2026-10-01T12:00:00.000Z',
         personInCharge: { id: 1, firstName: 'John', lastName: 'Doe' },
         attachments: [],
+        parentTask: null,
+        subtasks: [],
       },
     },
   })
@@ -211,6 +215,8 @@ export class TaskController {
             fileUrl: 'tasks/attachments/First_Draft.pdf',
           },
         ],
+        parentTask: { id: 3, name: 'Author Approval', status: 'IN_PROGRESS' },
+        subtasks: [],
       },
     },
   })
@@ -339,6 +345,8 @@ export class TaskController {
               'https://bucket-name.s3.us-east-1.amazonaws.com/task-attachments/1-1-1759320000000.pdf',
           },
         ],
+        parentTask: null,
+        subtasks: [],
       },
     },
   })
