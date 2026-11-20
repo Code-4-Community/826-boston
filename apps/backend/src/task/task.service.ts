@@ -9,7 +9,7 @@ import { Repository } from 'typeorm';
 import { Anthology } from 'src/anthology/anthology.entity';
 import { SortOrder, UploadedFileType } from 'src/shared/types';
 import { AreaOfWork, TaskStatus } from './types';
-import { TaskResponseDto } from './dtos/task-response.dto';
+import { TaskResponseDto, TaskSummaryDto } from './dtos/task-response.dto';
 import { CreateTaskDto } from './dtos/create-task.dto';
 import { User } from 'src/users/user.entity';
 import { UpdateTaskDto } from './dtos/update-task.dto';
@@ -52,7 +52,7 @@ export class TaskService {
         areaOfWork,
         personInCharge: { id: personInChargeId },
       },
-      relations: ['personInCharge', 'attachments'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
       order: { dueBy: sort },
     });
 
@@ -109,7 +109,7 @@ export class TaskService {
   ): Promise<TaskResponseDto> {
     const task = await this.taskRepository.findOne({
       where: { id: taskId, anthology: { id: anthologyId } },
-      relations: ['personInCharge', 'attachments'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
     });
     if (!task) {
       throw new NotFoundException(
@@ -173,7 +173,7 @@ export class TaskService {
   ): Promise<TaskResponseDto> {
     const task = await this.taskRepository.findOne({
       where: { id: taskId, anthology: { id: anthologyId } },
-      relations: ['personInCharge', 'attachments'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
     });
     if (!task) {
       throw new NotFoundException(
@@ -307,6 +307,15 @@ export class TaskService {
         fileName: a.fileName,
         fileUrl: a.fileUrl,
       })),
+      parentTask: t.parentTask ? this.toSummaryDto(t.parentTask) : null,
+      // Sorted by id so the order doesn't depend on how the database joins
+      subtasks: (t.subtasks ?? [])
+        .map((s) => this.toSummaryDto(s))
+        .sort((a, b) => a.id - b.id),
     };
+  }
+
+  private toSummaryDto(t: Task): TaskSummaryDto {
+    return { id: t.id, name: t.name, status: t.status };
   }
 }

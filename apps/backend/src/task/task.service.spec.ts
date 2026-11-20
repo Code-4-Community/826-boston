@@ -137,14 +137,14 @@ describe('TaskService', () => {
           areaOfWork: AreaOfWork.CHECKPOINT,
           personInCharge: { id: 2 },
         },
-        relations: ['personInCharge', 'attachments'],
+        relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
         order: { dueBy: SortOrder.DESC },
       });
       expect(result).toEqual([
         {
           ...mockTask,
           anthology: undefined,
-          subtasks: undefined,
+          parentTask: null,
           personInCharge: { id: 2, firstName: 'John', lastName: 'Doe' },
           attachments: [
             {
@@ -154,6 +154,41 @@ describe('TaskService', () => {
             },
           ],
         },
+      ]);
+    });
+
+    it('should return the parent task and sub-tasks as id, name and status', async () => {
+      const parent = {
+        id: 10,
+        name: 'Author Approval',
+        status: TaskStatus.IN_PROGRESS,
+        note: 'should not be exposed',
+      } as Task;
+      const subtaskB = {
+        id: 12,
+        name: 'Sign Form',
+        status: TaskStatus.COMPLETE,
+      };
+      const subtaskA = {
+        id: 11,
+        name: 'Send Form',
+        status: TaskStatus.NOT_STARTED,
+      };
+      mockAnthologyRepository.findOne.mockResolvedValue({ id: 1 });
+      mockTaskRepository.find.mockResolvedValue([
+        { ...mockTask, parentTask: parent, subtasks: [subtaskB, subtaskA] },
+      ]);
+
+      const [result] = await service.findByAnthologyId(1, SortOrder.ASC);
+
+      expect(result.parentTask).toEqual({
+        id: 10,
+        name: 'Author Approval',
+        status: TaskStatus.IN_PROGRESS,
+      });
+      expect(result.subtasks).toEqual([
+        { id: 11, name: 'Send Form', status: TaskStatus.NOT_STARTED },
+        { id: 12, name: 'Sign Form', status: TaskStatus.COMPLETE },
       ]);
     });
   });
@@ -232,6 +267,8 @@ describe('TaskService', () => {
         updatedAt: new Date('2026-10-01'),
         personInCharge: { id: 2, firstName: 'John', lastName: 'Doe' },
         attachments: [],
+        parentTask: null,
+        subtasks: [],
       });
     });
 
@@ -263,6 +300,8 @@ describe('TaskService', () => {
         updatedAt: new Date('2026-10-01'),
         personInCharge: null,
         attachments: [],
+        parentTask: null,
+        subtasks: [],
       });
     });
   });
@@ -366,6 +405,8 @@ describe('TaskService', () => {
         updatedAt: new Date('2026-10-01'),
         personInCharge: { id: 3, firstName: 'Jane', lastName: 'Smith' },
         attachments: [],
+        parentTask: null,
+        subtasks: [],
       });
     });
   });
