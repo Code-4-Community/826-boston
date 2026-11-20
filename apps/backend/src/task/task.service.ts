@@ -86,10 +86,18 @@ export class TaskService {
       personInCharge = user;
     }
 
+    const { parentTaskId, ...fields } = createTaskDto;
+    // A new task has no id yet, so it can't be part of a cycle.
+    const parentTask =
+      parentTaskId != null
+        ? await this.resolveParentTask(anthologyId, parentTaskId)
+        : undefined;
+
     const task = this.taskRepository.create({
-      ...createTaskDto,
+      ...fields,
       anthology,
       personInCharge,
+      parentTask,
     });
     return this.toResponseDto(await this.taskRepository.save(task));
   }
@@ -109,7 +117,7 @@ export class TaskService {
       );
     }
 
-    const { personInChargeId, ...fields } = updateTaskDto;
+    const { personInChargeId, parentTaskId, ...fields } = updateTaskDto;
     if (personInChargeId === null) {
       task.personInCharge = null;
     } else if (personInChargeId) {
@@ -123,6 +131,17 @@ export class TaskService {
         );
       }
       task.personInCharge = user;
+    }
+
+    // null removes the link, a number moves the task, undefined leaves it alone
+    if (parentTaskId === null) {
+      task.parentTask = null;
+    } else if (parentTaskId !== undefined) {
+      task.parentTask = await this.resolveParentTask(
+        anthologyId,
+        parentTaskId,
+        taskId,
+      );
     }
 
     this.validateDates(
@@ -200,6 +219,63 @@ export class TaskService {
     }
 
     await this.taskAttachmentRepository.remove(taskAttachment);
+  }
+
+  /**
+   * Loads the task a sub-task is being put under and checks it is allowed:
+   * it must exist, be in the same publication, and (when `taskId` is given,
+   * i.e. on update) not make the task its own ancestor.
+   */
+  private async resolveParentTask(
+    anthologyId: number,
+    parentTaskId: number,
+    taskId?: number,
+  ): Promise<Task> {
+    const parent = await this.taskRepository.findOne({
+      where: { id: parentTaskId },
+      relations: ['anthology', 'parentTask'],
+    });
+    if (!parent) {
+      throw new BadRequestException(`Task with ID ${parentTaskId} not found`);
+    }
+    if (parent.anthology.id !== anthologyId) {
+      throw new BadRequestException(
+        'A sub-task must be in the same publication as its task',
+      );
+    }
+
+    if (taskId !== undefined) {
+      await this.assertNotAncestor(taskId, parent);
+    }
+    return parent;
+  }
+
+  /**
+   * Walks up from the proposed parent to the root and fails if it meets
+   * `taskId`, which would make the task its own sub-task, directly or further
+   * down. Each hop is one query, but task trees are shallow.
+   */
+  private async assertNotAncestor(taskId: number, parent: Task): Promise<void> {
+    const visited = new Set<number>();
+    let current: Task | null = parent;
+
+    while (current) {
+      if (current.id === taskId) {
+        throw new BadRequestException(
+          'A task cannot be its own sub-task, directly or further down',
+        );
+      }
+      // Stop if the data already contains a cycle, rather than loop forever
+      if (visited.has(current.id) || !current.parentTask) {
+        return;
+      }
+      visited.add(current.id);
+
+      current = await this.taskRepository.findOne({
+        where: { id: current.parentTask.id },
+        relations: ['parentTask'],
+      });
+    }
   }
 
   private validateDates(timeFrame: Date, dueBy: Date): void {

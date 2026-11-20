@@ -105,6 +105,7 @@ describe('TaskService', () => {
           fileUrl: 'tasks/attachments/First_Draft.pdf',
         } as TaskAttachment,
       ],
+      subtasks: [],
       createdAt: new Date('2026-10-01'),
       updatedAt: new Date('2026-10-01'),
     };
@@ -143,6 +144,7 @@ describe('TaskService', () => {
         {
           ...mockTask,
           anthology: undefined,
+          subtasks: undefined,
           personInCharge: { id: 2, firstName: 'John', lastName: 'Doe' },
           attachments: [
             {
@@ -280,6 +282,7 @@ describe('TaskService', () => {
         email: 'john@example.com',
       } as User,
       attachments: [],
+      subtasks: [],
       createdAt: new Date('2026-10-01'),
       updatedAt: new Date('2026-10-01'),
     } as Task;
