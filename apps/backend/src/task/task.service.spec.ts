@@ -329,6 +329,87 @@ describe('TaskService', () => {
         subtasks: [],
       });
     });
+
+    describe('parent task', () => {
+      const parent = {
+        id: 10,
+        name: 'Author Approval',
+        status: TaskStatus.IN_PROGRESS,
+        anthology: { id: 1 },
+        parentTask: null,
+      } as Task;
+      const subtaskDto: CreateTaskDto = {
+        name: 'Send Form',
+        timeFrame: new Date('2026-10-05'),
+        dueBy: new Date('2026-10-10'),
+      };
+
+      beforeEach(() => {
+        mockAnthologyRepository.findOne.mockResolvedValue(mockAnthology);
+        mockTaskRepository.create.mockImplementation((task) => task);
+        mockTaskRepository.save.mockImplementation(async (task) => ({
+          id: 20,
+          status: TaskStatus.NOT_STARTED,
+          createdAt: new Date('2026-10-01'),
+          updatedAt: new Date('2026-10-01'),
+          ...task,
+        }));
+      });
+
+      it('should create a sub-task under a task in the same anthology', async () => {
+        mockTaskRepository.findOne.mockResolvedValue(parent);
+
+        const result = await service.create(1, {
+          ...subtaskDto,
+          parentTaskId: 10,
+        });
+
+        expect(taskRepository.create).toHaveBeenCalledWith({
+          ...subtaskDto,
+          anthology: mockAnthology,
+          personInCharge: undefined,
+          parentTask: parent,
+        });
+        expect(result.parentTask).toEqual({
+          id: 10,
+          name: 'Author Approval',
+          status: TaskStatus.IN_PROGRESS,
+        });
+      });
+
+      it('should throw BadRequestException if the parent task does not exist', async () => {
+        mockTaskRepository.findOne.mockResolvedValue(null);
+
+        await expect(
+          service.create(1, { ...subtaskDto, parentTaskId: 999 }),
+        ).rejects.toThrow(BadRequestException);
+        expect(taskRepository.save).not.toHaveBeenCalled();
+      });
+
+      it('should throw BadRequestException if the parent task is in another anthology', async () => {
+        mockTaskRepository.findOne.mockResolvedValue({
+          ...parent,
+          anthology: { id: 2 },
+        });
+
+        await expect(
+          service.create(1, { ...subtaskDto, parentTaskId: 10 }),
+        ).rejects.toThrow(BadRequestException);
+        expect(taskRepository.save).not.toHaveBeenCalled();
+      });
+
+      it('should not look up a parent when parentTaskId is omitted or null', async () => {
+        const omitted = await service.create(1, subtaskDto);
+        const nulled = await service.create(1, {
+          ...subtaskDto,
+          parentTaskId: null,
+        });
+
+        expect(taskRepository.findOne).not.toHaveBeenCalled();
+        expect(omitted.parentTask).toBeNull();
+        expect(nulled.parentTask).toBeNull();
+      });
+    });
   });
 
   describe('update', () => {
@@ -466,6 +547,159 @@ describe('TaskService', () => {
         attachments: [],
         parentTask: null,
         subtasks: [],
+      });
+    });
+
+    describe('parent task', () => {
+      const makeTask = (
+        id: number,
+        anthologyId: number,
+        parentId: number | null = null,
+      ) =>
+        ({
+          id,
+          name: `Task ${id}`,
+          status: TaskStatus.NOT_STARTED,
+          timeFrame: new Date('2026-10-05'),
+          dueBy: new Date('2026-10-10'),
+          anthology: { id: anthologyId },
+          parentTask: parentId ? { id: parentId } : null,
+          createdAt: new Date('2026-10-01'),
+          updatedAt: new Date('2026-10-01'),
+        } as unknown as Task);
+
+      // Task 1 is the one being edited. Tasks 3 and 4 are its sub-task and
+      // its sub-task's sub-task. Task 5 is in another anthology, and tasks 7
+      // and 8 already point at each other (bad data, unrelated to task 1).
+      let tasks: Record<number, Task>;
+
+      const expectBadRequest = async (
+        dto: UpdateTaskDto,
+        message: string,
+        taskId = 1,
+      ) => {
+        const error = await service.update(1, taskId, dto).catch((e) => e);
+
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect(error.message).toBe(message);
+        expect(taskRepository.save).not.toHaveBeenCalled();
+      };
+
+      beforeEach(() => {
+        tasks = {
+          1: makeTask(1, 1),
+          2: makeTask(2, 1),
+          3: makeTask(3, 1, 1),
+          4: makeTask(4, 1, 3),
+          5: makeTask(5, 2),
+          6: makeTask(6, 1),
+          7: makeTask(7, 1, 8),
+          8: makeTask(8, 1, 7),
+        };
+        let lookups = 0;
+        mockTaskRepository.findOne.mockImplementation(async ({ where }) => {
+          // A cycle walk that never ends would hang jest, so fail instead
+          if (++lookups > 50) {
+            throw new Error('Too many task lookups, is the walk looping?');
+          }
+          const task = tasks[where.id];
+          const wrongAnthology =
+            where.anthology && task?.anthology.id !== where.anthology.id;
+          return task && !wrongAnthology ? { ...task } : null;
+        });
+        mockTaskRepository.save.mockImplementation(async (task) => task);
+      });
+
+      it('should put a task under another task in the same anthology', async () => {
+        const result = await service.update(1, 1, { parentTaskId: 2 });
+
+        expect(result.parentTask).toEqual({
+          id: 2,
+          name: 'Task 2',
+          status: TaskStatus.NOT_STARTED,
+        });
+        expect(taskRepository.save).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: 1,
+            parentTask: expect.objectContaining({ id: 2 }),
+          }),
+        );
+      });
+
+      it('should move a sub-task to a different task', async () => {
+        tasks[1].parentTask = tasks[2];
+
+        const result = await service.update(1, 1, { parentTaskId: 6 });
+
+        expect(result.parentTask?.id).toBe(6);
+      });
+
+      it('should move a sub-task up to the task above its parent', async () => {
+        const result = await service.update(1, 4, { parentTaskId: 1 });
+
+        expect(result.parentTask?.id).toBe(1);
+      });
+
+      it('should remove the parent when parentTaskId is null', async () => {
+        tasks[1].parentTask = tasks[2];
+
+        const result = await service.update(1, 1, { parentTaskId: null });
+
+        expect(result.parentTask).toBeNull();
+        expect(taskRepository.save).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 1, parentTask: null }),
+        );
+      });
+
+      it('should leave the parent alone when parentTaskId is omitted', async () => {
+        tasks[1].parentTask = tasks[2];
+
+        const result = await service.update(1, 1, { name: 'Renamed' });
+
+        expect(result.parentTask?.id).toBe(2);
+        // Only the task itself was loaded, no parent lookup or cycle check
+        expect(taskRepository.findOne).toHaveBeenCalledTimes(1);
+      });
+
+      it('should throw BadRequestException if the parent task does not exist', async () => {
+        await expectBadRequest(
+          { parentTaskId: 999 },
+          'Task with ID 999 not found',
+        );
+      });
+
+      it('should throw BadRequestException if the parent task is in another anthology', async () => {
+        await expectBadRequest(
+          { parentTaskId: 5 },
+          'A sub-task must be in the same publication as its task',
+        );
+      });
+
+      it('should throw BadRequestException if a task is made its own sub-task', async () => {
+        await expectBadRequest(
+          { parentTaskId: 1 },
+          'A task cannot be its own sub-task, directly or further down',
+        );
+      });
+
+      it('should throw BadRequestException if a task is put under its own sub-task', async () => {
+        await expectBadRequest(
+          { parentTaskId: 3 },
+          'A task cannot be its own sub-task, directly or further down',
+        );
+      });
+
+      it('should throw BadRequestException if a task is put under a deeper sub-task', async () => {
+        await expectBadRequest(
+          { parentTaskId: 4 },
+          'A task cannot be its own sub-task, directly or further down',
+        );
+      });
+
+      it('should not loop forever if existing data already contains a cycle', async () => {
+        const result = await service.update(1, 1, { parentTaskId: 7 });
+
+        expect(result.parentTask?.id).toBe(7);
       });
     });
   });
