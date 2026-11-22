@@ -348,4 +348,48 @@ describe('TasksView', () => {
     await setup([makeTask({})], permissionsFor(role, false).canEditTasks);
     expect(screen.queryByLabelText('Add task') !== null).toBe(shown);
   });
+
+  it('switches between the list and the timeline', async () => {
+    await setup([
+      makeTask({
+        name: 'Draft review',
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+    ]);
+    const timelineButton = screen.getByLabelText('Timeline view');
+    const listButton = screen.getByLabelText('List view');
+    expect(listButton.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('table')).toBeTruthy();
+
+    fireEvent.click(timelineButton);
+    expect(timelineButton.getAttribute('aria-pressed')).toBe('true');
+    expect(listButton.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Draft review' })).toBeTruthy();
+
+    fireEvent.click(listButton);
+    expect(screen.getByRole('table')).toBeTruthy();
+  });
+
+  it('shows the same tasks on the timeline', async () => {
+    await setup([
+      makeTask({
+        id: 1,
+        name: 'First',
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+      makeTask({
+        id: 2,
+        name: 'Second',
+        timeFrame: '2026-10-06',
+        dueBy: '2026-10-12',
+      }),
+    ]);
+
+    fireEvent.click(screen.getByLabelText('Timeline view'));
+    expect(screen.getByRole('button', { name: 'First' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Second' })).toBeTruthy();
+  });
 });

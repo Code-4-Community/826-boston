@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient from '../../api/apiClient';
 import { Task, TaskStatus } from '../../types';
 import PaperclipIcon from '../../assets/icons/paperclip.svg';
@@ -8,6 +8,8 @@ import TimelineViewIcon from '../../assets/icons/view-timeline.svg';
 import TaskSidePanel from './task-side-panel';
 import { AreaOfWorkBadge, PersonChip } from './task-chips';
 import { formatDueBy, formatTimeFrame } from './tasks-format';
+import { getToday, isOverdue } from '../../utils/task-dates';
+import TasksTimeline from './tasks-timeline';
 import './tasks-view.css';
 
 interface Props {
@@ -16,17 +18,10 @@ interface Props {
   canEdit?: boolean;
 }
 
-// Today as YYYY-MM-DD, so it compares directly with dueBy
-function getToday(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
 const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<'list' | 'timeline'>('list');
   // The task open in the side panel, or a new one being filled in. Each new
   // one gets its own number, so one that is still being created when its panel
   // is closed can't take over a later one.
@@ -42,8 +37,9 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
     setPanel(next);
   };
 
-  useEffect(() => {
-    apiClient
+  // Both views read from `tasks`, so refetching here updates them together
+  const loadTasks = useCallback(() => {
+    return apiClient
       .getTasks(anthologyId)
       .then((data) => {
         setTasks(data);
@@ -51,6 +47,10 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
       })
       .catch(() => setLoading(false));
   }, [anthologyId]);
+
+  useEffect(() => {
+    loadTasks();
+  }, [loadTasks]);
 
   if (loading) return <div className="tasks-loading">Loading...</div>;
 
@@ -92,9 +92,12 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
         <div className="tasks-view-toggle">
           <button
             type="button"
-            className="tasks-view-btn tasks-view-btn--active"
+            className={`tasks-view-btn${
+              view === 'list' ? ' tasks-view-btn--active' : ''
+            }`}
             aria-label="List view"
-            aria-pressed="true"
+            aria-pressed={view === 'list'}
+            onClick={() => setView('list')}
           >
             <img src={ListViewIcon} alt="" />
           </button>
@@ -108,9 +111,12 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
           </button>
           <button
             type="button"
-            className="tasks-view-btn"
+            className={`tasks-view-btn${
+              view === 'timeline' ? ' tasks-view-btn--active' : ''
+            }`}
             aria-label="Timeline view"
-            disabled
+            aria-pressed={view === 'timeline'}
+            onClick={() => setView('timeline')}
           >
             <img src={TimelineViewIcon} alt="" />
           </button>
@@ -123,93 +129,97 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
         </p>
       )}
 
-      <table className="document-tracker-table tasks-table">
-        <thead>
-          <tr>
-            <th>
-              <div className="tasks-task-head">
-                {canEdit && (
-                  <button
-                    type="button"
-                    className="documents-add-btn"
-                    aria-label="Add task"
-                    onClick={() => open({ draft: ++drafts.current })}
-                  >
-                    +
-                  </button>
-                )}
-                Task
-              </div>
-            </th>
-            <th>Area of Work</th>
-            <th>Person in Charge</th>
-            <th className="tasks-col-right">Time Frame</th>
-            <th className="tasks-col-right">Due By</th>
-          </tr>
-        </thead>
-        <tbody>
-          {creating && (
+      {view === 'timeline' ? (
+        <TasksTimeline tasks={sortedTasks} />
+      ) : (
+        <table className="document-tracker-table tasks-table">
+          <thead>
             <tr>
-              <td colSpan={5}>New Task</td>
+              <th>
+                <div className="tasks-task-head">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="documents-add-btn"
+                      aria-label="Add task"
+                      onClick={() => open({ draft: ++drafts.current })}
+                    >
+                      +
+                    </button>
+                  )}
+                  Task
+                </div>
+              </th>
+              <th>Area of Work</th>
+              <th>Person in Charge</th>
+              <th className="tasks-col-right">Time Frame</th>
+              <th className="tasks-col-right">Due By</th>
             </tr>
-          )}
-          {sortedTasks.length === 0 && !creating ? (
-            <tr>
-              <td colSpan={5} className="documents-empty">
-                No tasks yet.
-              </td>
-            </tr>
-          ) : (
-            sortedTasks.map((task) => {
-              const complete = task.status === TaskStatus.COMPLETE;
-              const overdue = !complete && task.dueBy < today;
+          </thead>
+          <tbody>
+            {creating && (
+              <tr>
+                <td colSpan={5}>New Task</td>
+              </tr>
+            )}
+            {sortedTasks.length === 0 && !creating ? (
+              <tr>
+                <td colSpan={5} className="documents-empty">
+                  No tasks yet.
+                </td>
+              </tr>
+            ) : (
+              sortedTasks.map((task) => {
+                const complete = task.status === TaskStatus.COMPLETE;
+                const overdue = isOverdue(task, today);
 
-              return (
-                <tr
-                  key={task.id}
-                  className={`documents-row${
-                    complete ? ' tasks-row--complete' : ''
-                  }`}
-                  onClick={() => open({ taskId: task.id })}
-                >
-                  <td>
-                    <div className="tasks-name">
-                      <span>{task.name}</span>
-                      {task.attachments.length > 0 && (
-                        <img
-                          className="tasks-paperclip"
-                          src={PaperclipIcon}
-                          alt="Has attachments"
-                        />
-                      )}
-                    </div>
-                  </td>
-                  <td>
-                    {task.areaOfWork && (
-                      <AreaOfWorkBadge areaOfWork={task.areaOfWork} />
-                    )}
-                  </td>
-                  <td>
-                    {task.personInCharge && (
-                      <PersonChip person={task.personInCharge} />
-                    )}
-                  </td>
-                  <td className="tasks-col-right">
-                    {formatTimeFrame(task.timeFrame)}
-                  </td>
-                  <td
-                    className={`tasks-col-right${
-                      overdue ? ' tasks-due--overdue' : ''
+                return (
+                  <tr
+                    key={task.id}
+                    className={`documents-row${
+                      complete ? ' tasks-row--complete' : ''
                     }`}
+                    onClick={() => open({ taskId: task.id })}
                   >
-                    {formatDueBy(task.dueBy)}
-                  </td>
-                </tr>
-              );
-            })
-          )}
-        </tbody>
-      </table>
+                    <td>
+                      <div className="tasks-name">
+                        <span>{task.name}</span>
+                        {task.attachments.length > 0 && (
+                          <img
+                            className="tasks-paperclip"
+                            src={PaperclipIcon}
+                            alt="Has attachments"
+                          />
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      {task.areaOfWork && (
+                        <AreaOfWorkBadge areaOfWork={task.areaOfWork} />
+                      )}
+                    </td>
+                    <td>
+                      {task.personInCharge && (
+                        <PersonChip person={task.personInCharge} />
+                      )}
+                    </td>
+                    <td className="tasks-col-right">
+                      {formatTimeFrame(task.timeFrame)}
+                    </td>
+                    <td
+                      className={`tasks-col-right${
+                        overdue ? ' tasks-due--overdue' : ''
+                      }`}
+                    >
+                      {formatDueBy(task.dueBy)}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      )}
 
       {panel && openTask !== undefined && (
         <TaskSidePanel
