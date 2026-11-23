@@ -456,6 +456,7 @@ interface Props {
   anthologyId: number;
   // null while a new task is being filled in
   task: Task | null;
+  initialStatus?: TaskStatus;
   // Owner, Manager and admins; everyone else sees the task read-only
   canEdit: boolean;
   // Every task on this publication, to choose the one this task belongs to and
@@ -481,6 +482,7 @@ interface Props {
 const TaskSidePanel: React.FC<Props> = ({
   anthologyId,
   task,
+  initialStatus = TaskStatus.NOT_STARTED,
   canEdit,
   tasks,
   initialParent = null,
@@ -495,6 +497,7 @@ const TaskSidePanel: React.FC<Props> = ({
   const [draft, setDraft] = useState<Values>({
     ...EMPTY,
     parent: initialParent,
+    status: task?.status ?? initialStatus,
   });
   const [members, setMembers] = useState<Person[]>([]);
   // Saves and uploads run one after another, so their responses can't land out
