@@ -104,22 +104,6 @@
   background: #e851007f;
 }
 
-.field {
-  margin-bottom: 32px;
-}
-
-.field__label {
-  display: block;
-  margin-bottom: 12px;
-  font-family: 'Roboto', sans-serif;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.field__required {
-  color: red;
-}
-
 .field-row {
   display: flex;
   gap: 16px;
