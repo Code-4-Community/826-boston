@@ -85,7 +85,7 @@ export default function CreateUserModal({
       <div className="people-modal">
         <div className="people-modal__header">
           <div className="people-modal__header-row">
-            <h1 className="people-modal__title">Add a member</h1>
+            <h1 className="people-modal__title">Add a user</h1>
             <button className="people-modal__close" onClick={onClose}>
               ×
             </button>
@@ -93,19 +93,19 @@ export default function CreateUserModal({
         </div>
 
         <div className="people-modal__body">
-          <FormField label="First name" required>
+          <FormField label="First Name" required>
             <input
               className="input"
-              placeholder="Title"
+              placeholder="Enter Name"
               value={form.firstName}
               onChange={(e) => set('firstName', e.target.value)}
             />
           </FormField>
 
-          <FormField label="Last name" required>
+          <FormField label="Last Name" required>
             <input
               className="input"
-              placeholder="Last name"
+              placeholder="Enter Name"
               value={form.lastName}
               onChange={(e) => set('lastName', e.target.value)}
             />

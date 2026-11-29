@@ -777,7 +777,7 @@
 .people-modal__add {
   width: 77px;
   border: 0;
-  background: #39869d;
+  background: var(--accent-600);
   color: #fff;
 }
 .people-modal__add:disabled {
