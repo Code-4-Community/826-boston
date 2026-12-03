@@ -30,6 +30,7 @@ const person = (id: number, firstName: string, lastName: string): User => ({
   email: `${firstName.toLowerCase()}@826boston.org`,
   title: '',
   role: Role.STANDARD,
+  omchaiAssignmentCount: 0,
 });
 
 const miranda = person(1, 'Miranda', 'Burel');
