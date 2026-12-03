@@ -362,6 +362,49 @@ button.task-panel__status {
   white-space: nowrap;
 }
 
+/* A task listed under another that opens when clicked */
+.task-panel__reference--link {
+  border: none;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task-panel__references .task-panel__reference--link {
+  width: 100%;
+}
+
+.task-panel__reference--link:hover .task-panel__reference-name {
+  text-decoration: underline;
+}
+
+.task-panel__reference--link:focus-visible {
+  outline: 2px solid var(--accent-500);
+  outline-offset: 2px;
+}
+
+/* The Task row: the task this one belongs to, with a way to change it */
+.task-panel__task-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-panel__link-button {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: #aa5e00;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .task-panel__empty {
   margin: 0;
   font-size: 16px;
