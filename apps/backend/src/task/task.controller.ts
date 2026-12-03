@@ -81,7 +81,7 @@ export class TaskController {
             },
           ],
           parentTask: null,
-          subtasks: [{ id: 2, name: 'Review Draft', status: 'IN_PROGRESS' }],
+          subTasks: [{ id: 2, name: 'Review Draft', status: 'IN_PROGRESS' }],
         },
       ],
     },
@@ -154,7 +154,7 @@ export class TaskController {
         personInCharge: { id: 1, firstName: 'John', lastName: 'Doe' },
         attachments: [],
         parentTask: null,
-        subtasks: [],
+        subTasks: [],
       },
     },
   })
@@ -216,7 +216,7 @@ export class TaskController {
           },
         ],
         parentTask: { id: 3, name: 'Author Approval', status: 'IN_PROGRESS' },
-        subtasks: [],
+        subTasks: [],
       },
     },
   })
@@ -346,7 +346,7 @@ export class TaskController {
           },
         ],
         parentTask: null,
-        subtasks: [],
+        subTasks: [],
       },
     },
   })

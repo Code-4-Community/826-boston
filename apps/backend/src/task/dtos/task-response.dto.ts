@@ -31,5 +31,5 @@ export class TaskResponseDto {
   personInCharge: TaskPersonInChargeDto | null;
   attachments: TaskAttachmentDto[];
   parentTask: TaskSummaryDto | null;
-  subtasks: TaskSummaryDto[];
+  subTasks: TaskSummaryDto[];
 }

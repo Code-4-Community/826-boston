@@ -55,7 +55,7 @@ describe('TaskController', () => {
       personInCharge: { id: 1, firstName: 'John', lastName: 'Doe' },
       attachments: [],
       parentTask: null,
-      subtasks: [],
+      subTasks: [],
     };
 
     it('should return tasks by anthology id', async () => {
@@ -89,7 +89,7 @@ describe('TaskController', () => {
       personInCharge: null,
       attachments: [],
       parentTask: null,
-      subtasks: [],
+      subTasks: [],
     };
 
     it('should create a task for the anthology', async () => {
@@ -113,7 +113,7 @@ describe('TaskController', () => {
       personInCharge: null,
       attachments: [],
       parentTask: null,
-      subtasks: [],
+      subTasks: [],
     };
 
     it('should update a task in the anthology', async () => {
@@ -161,7 +161,7 @@ describe('TaskController', () => {
         },
       ],
       parentTask: null,
-      subtasks: [],
+      subTasks: [],
     };
 
     it('should upload an attachment to a task in the anthology', async () => {
