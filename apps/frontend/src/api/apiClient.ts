@@ -7,11 +7,15 @@ import {
   CreateAnthologyDto,
   CreateBatchOmchaiAssignmentsDto,
   EditRound,
+  Inventory,
   OmchaiEntry,
   ProductionInfo,
   Story,
   StoryDraft,
   SubmissionRound,
+  Task,
+  TaskBody,
+  AnthologyStatus,
 } from '../types';
 import User from './dtos/user.dto';
 import Role from './dtos/role';
@@ -24,7 +28,17 @@ export interface FilterSortAnthologyBody {
   pubLevels?: string[];
   programs?: string[];
   genres?: string[];
+  themes?: string[];
+  search?: string;
+  /** Requires a logged-in user; the backend returns 401 otherwise. */
+  staffIds?: number[];
+  /** Publications with at least one copy at any of these inventory locations. */
+  locationIds?: number[];
   sortBy?: string;
+}
+
+export interface TrackerAnthologyBody {
+  status?: AnthologyStatus;
 }
 
 export interface StoryDocumentRow {
@@ -116,6 +130,11 @@ export class ApiClient {
     return normalizeAnthologies(data);
   }
 
+  /** Every inventory location, regardless of what it holds. */
+  public async getInventories(): Promise<Inventory[]> {
+    return this.get('/api/inventory') as Promise<Inventory[]>;
+  }
+
   public async getAnthology(id: string | number): Promise<Anthology> {
     const data = await this.get(`/api/anthologies/${id}`);
     return normalizeAnthology(data);
@@ -141,6 +160,48 @@ export class ApiClient {
       (data) => data as ProductionInfo,
       () => null,
     );
+  }
+
+  public async getTasks(anthologyId: string | number): Promise<Task[]> {
+    return this.get(`/api/anthologies/${anthologyId}/tasks`) as Promise<Task[]>;
+  }
+
+  public async createTask(
+    anthologyId: number,
+    body: TaskBody & Required<Pick<TaskBody, 'name' | 'timeFrame' | 'dueBy'>>,
+  ): Promise<Task> {
+    return this.post(
+      `/api/anthologies/${anthologyId}/tasks`,
+      body,
+    ) as Promise<Task>;
+  }
+
+  public async updateTask(
+    anthologyId: number,
+    taskId: number,
+    body: TaskBody,
+  ): Promise<Task> {
+    return this.patch(
+      `/api/anthologies/${anthologyId}/tasks/${taskId}`,
+      body,
+    ) as Promise<Task>;
+  }
+
+  public async deleteTask(anthologyId: number, taskId: number): Promise<void> {
+    await this.delete(`/api/anthologies/${anthologyId}/tasks/${taskId}`);
+  }
+
+  /** Resolves to the task with the new file added to its attachments. */
+  public async uploadTaskAttachment(
+    anthologyId: number,
+    taskId: number,
+    file: File,
+  ): Promise<Task> {
+    return this.uploadFile(
+      'post',
+      `/api/anthologies/${anthologyId}/tasks/${taskId}/attachments`,
+      file,
+    ) as Promise<Task>;
   }
 
   public async getStoriesByAnthology(
@@ -182,6 +243,13 @@ export class ApiClient {
     return normalizeAnthologies(data);
   }
 
+  public async getTrackerAnthologies(
+    body: TrackerAnthologyBody,
+  ): Promise<Anthology[]> {
+    const data = await this.post('/api/anthologies/tracker', body);
+    return normalizeAnthologies(data);
+  }
+
   public async getAuthors(): Promise<Author[]> {
     return this.get('/api/author') as Promise<Author[]>;
   }
@@ -213,7 +281,7 @@ export class ApiClient {
 
   public async updateAnthology(
     id: number,
-    body: Nullable<{ shopify_url: string; isbn: string }>,
+    body: Nullable<Record<string, unknown>>,
   ): Promise<Anthology> {
     const data = await this.patch(`/api/anthologies/${id}`, body);
     return normalizeAnthology(data);
@@ -262,8 +330,13 @@ export class ApiClient {
       /** null clears the stored grade. */
       grade?: number | null;
     },
+    /** Draft the edit is made from; the API checks edit rights on its publication. */
+    storyDraftId: number,
   ): Promise<Author> {
-    return this.put(`/api/author/${authorId}`, body) as Promise<Author>;
+    return this.put(
+      `/api/author/${authorId}?storyDraftId=${storyDraftId}`,
+      body,
+    ) as Promise<Author>;
   }
 
   public async updateStoryDraft(
@@ -296,21 +369,21 @@ export class ApiClient {
     >;
   }
 
+  public async getOmchaiByUser(userId: number): Promise<OmchaiEntry[]> {
+    return this.get(`/api/omchai/user/${userId}`) as Promise<OmchaiEntry[]>;
+  }
+
   public async uploadAnthologyCoverImage(
     anthologyId: number,
     file: File,
   ): Promise<Anthology> {
-    const formData = new FormData();
-    formData.append('file', file);
-    const headers = await this.getAuthHeaders();
-    return this.axiosInstance
-      .patch(`/api/anthologies/${anthologyId}/cover-image`, formData, {
-        headers: {
-          ...headers,
-          'Content-Type': 'multipart/form-data',
-        },
-      })
-      .then((response) => normalizeAnthology(response.data));
+    return normalizeAnthology(
+      await this.uploadFile(
+        'patch',
+        `/api/anthologies/${anthologyId}/cover-image`,
+        file,
+      ),
+    );
   }
 
   private async getAuthHeaders(): Promise<Record<string, string>> {
@@ -322,6 +395,19 @@ export class ApiClient {
     } catch {
       return {};
     }
+  }
+
+  private async uploadFile(
+    method: 'post' | 'patch',
+    path: string,
+    file: File,
+  ): Promise<unknown> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const headers = await this.getAuthHeaders();
+    return this.axiosInstance[method](path, formData, {
+      headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+    }).then((response) => response.data);
   }
 
   private async get(path: string): Promise<unknown> {

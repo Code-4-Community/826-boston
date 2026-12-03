@@ -30,16 +30,16 @@ export class Anthology {
   @Column({ nullable: true, default: '' })
   subtitle?: string;
 
-  @Column()
+  @Column({ default: '' })
   description: string;
 
-  @Column({ type: 'simple-array', default: [] })
+  @Column({ type: 'text', array: true, default: [] })
   genres: string[];
 
-  @Column({ type: 'simple-array', default: [] })
+  @Column({ type: 'simple-array', default: '' })
   themes: string[];
 
-  @Column({ type: 'simple-array', default: [] })
+  @Column({ type: 'simple-array', default: '' })
   triggers: string[];
 
   // NOTE: PluralNamingStrategy ignores @Column `name`, so the physical column
@@ -56,7 +56,7 @@ export class Anthology {
   @Column({ type: 'date', nullable: true })
   publishedDate?: Date;
 
-  @Column({ type: 'simple-array', default: [] })
+  @Column({ type: 'text', array: true, default: [] })
   programs: string[];
 
   @Column({ type: 'simple-array', default: [] })
@@ -85,6 +85,9 @@ export class Anthology {
 
   @Column({ nullable: true })
   isbn?: string;
+
+  @Column({ nullable: true })
+  gradeLevel?: string;
 
   @Column({
     name: 'shopify_url',

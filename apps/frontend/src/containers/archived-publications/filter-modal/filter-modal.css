@@ -47,14 +47,6 @@
   margin: 0;
 }
 
-.filter-modal-subtitle {
-  font-family: var(--font-body);
-  font-weight: 400;
-  font-size: 12px;
-  color: #858585;
-  margin: 0;
-}
-
 .filter-modal-close {
   background: none;
   border: none;
@@ -77,11 +69,12 @@
 
 /* Body */
 .filter-modal-body {
-  padding: 21px 42px;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  padding: 16px 0 24px;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
 }
 
 /* Section */
@@ -121,6 +114,12 @@
 
 .filter-modal-btn:hover {
   opacity: 0.8;
+}
+
+.filter-modal-btn:disabled,
+.filter-modal-btn:disabled:hover {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .filter-modal-btn--clear {
@@ -188,47 +187,392 @@
   border-bottom: 0.5px solid var(--neutral-600);
 }
 
-/* ── Shared: Range Filter Row ────────────────────────────── */
+/* ── Results variant ("Sort and Filter Results"), shared by Tracker and Library ── */
 
-.filter-range-inputs {
+/* visible overflow so the picker dropdowns can extend past the modal's edge */
+.filter-modal--results {
+  max-width: 710px;
+  overflow: visible;
+}
+
+.filter-modal--results .filter-modal-header {
+  align-items: center;
+  padding: 36px 32px 0;
+}
+
+.filter-modal--results .filter-modal-title {
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--black);
+}
+
+.filter-modal--results .filter-modal-close img {
+  width: 24px;
+  height: 24px;
+}
+
+/* a flex column, so the 32px gap separates Sort from Filter By Attribute */
+.filter-modal--results .filter-modal-body {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 32px;
+  gap: 32px;
+  overflow: visible;
+}
+
+.filter-modal--results .filter-modal-section-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+
+/* sort options render as pills instead of underlined tabs */
+.filter-modal--results .filter-tab-row {
+  padding: 0;
+}
+
+.filter-modal--results .filter-tab-options {
+  gap: 8px 12px;
+}
+
+.filter-modal--results .filter-tab-option {
+  background: var(--neutral-200);
+  border: none;
+  border-radius: 12px;
+  padding: 4px 12px;
+  font-size: 14px;
+  color: var(--neutral-500);
+  transition: background-color 0.15s ease;
+}
+
+.filter-modal--results .filter-tab-option:hover {
+  background: var(--neutral-300);
+}
+
+.filter-modal--results .filter-tab-option--active,
+.filter-modal--results .filter-tab-option--active:hover {
+  font-weight: 400;
+  background: var(--accent-400);
+  color: var(--black);
+  box-shadow: inset 0 0 0 1px var(--accent-500);
+}
+
+.filter-modal--results .filter-modal-footer {
+  gap: 10px;
+  padding: 0 32px 36px;
+  border-top: none;
+}
+
+.filter-modal--results .filter-modal-btn {
+  height: 36px;
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 600;
+  padding: 8px 12px;
+}
+
+.filter-modal--results .filter-modal-btn--clear {
+  border-color: var(--black);
+  color: var(--black);
+}
+
+.filter-modal--results .filter-modal-btn--apply {
+  background: var(--accent-600);
+  border-color: var(--accent-600);
+  padding: 8px 24px;
+}
+
+/* ── Searchable multi-select (Program(s), Staff) ─────────── */
+
+.filter-select-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 17px;
+  padding: 8px 0;
 }
 
-.filter-range-input {
-  border: 0.5px solid #858585;
-  border-radius: 8px;
-  padding: 4px 9px;
-  font-family: var(--font-body);
-  font-size: 12px;
+.filter-select-row + .filter-select-row {
+  margin-top: 9px;
+}
+
+.filter-select-label {
+  font-family: var(--font-heading);
+  font-size: 16px;
   color: var(--neutral-600);
-  width: 90px;
-  outline: none;
+  width: 128px;
+  flex-shrink: 0;
+}
+
+.filter-select {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 7px + 1px border = the 8px padding Figma draws inside the stroke, which makes the
+   search box 40px tall */
+.filter-select-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--neutral-300);
+  border-radius: 8px;
+  padding: 7px 15px;
   background: white;
-  /* Remove browser-default number spinners */
-  -moz-appearance: textfield;
 }
 
-.filter-range-input::-webkit-outer-spin-button,
-.filter-range-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.filter-range-input::placeholder {
-  color: #858585;
-}
-
-.filter-range-input:focus {
+.filter-select-box:focus-within {
   border-color: var(--neutral-600);
 }
 
-.filter-range-separator {
+.filter-select-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-select-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--black);
+  white-space: nowrap;
+}
+
+.filter-select-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--accent-500);
+  border-radius: 999px;
+  background: var(--accent-400);
+  font-size: 10px;
+  color: var(--black);
+}
+
+.filter-select-tag-remove {
+  display: inline-flex;
+  margin-left: -1px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.filter-select-tag-remove:hover {
+  opacity: 0.6;
+}
+
+.filter-select-input {
+  flex: 1;
+  min-width: 80px;
+  border: none;
+  outline: none;
+  padding: 0;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--black);
+}
+
+.filter-select-input::placeholder {
+  color: var(--neutral-400);
+}
+
+.filter-select-search-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--neutral-600);
+}
+
+/* Figma opens the list 6px from the search box */
+.filter-select-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--neutral-300);
+  border-radius: 8px;
+  background: white;
+}
+
+.filter-select-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 8px;
+  border: none;
+  background: white;
+  text-align: left;
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--neutral-600);
+  cursor: pointer;
+}
+
+.filter-select-option:hover {
+  background: var(--neutral-150);
+}
+
+.filter-select-option--selected,
+.filter-select-option--selected:hover {
+  background: var(--accent-300);
+}
+
+.filter-select-checkbox {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border: 1px solid var(--neutral-600);
+  border-radius: 1px;
+}
+
+/* the check icon spans the full 10px box, border included */
+.filter-select-checkbox img {
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 10px;
+  height: 10px;
+}
+
+.filter-select-message {
+  padding: 10px 8px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--neutral-400);
+}
+
+/* the dropdown anchors here, so it opens right under the search box even when
+   selected pills sit below it */
+.filter-select-field {
+  position: relative;
+}
+
+/* flipped above the search box when there is no room below (see dropdownPlacement.ts) */
+.filter-select-dropdown--up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+/* ── Selected values as pills under the search box ───────── */
+
+.filter-select--pills {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* with pills the label lines up with the search box, not the middle of the stack */
+.filter-select-row--with-pills {
+  align-items: flex-start;
+}
+
+.filter-select-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+/* 3px + 1px border = the 4px padding Figma draws inside the stroke */
+.filter-select-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 11px;
+  border: 1px solid var(--accent-500);
+  border-radius: 12px;
+  background: var(--accent-400);
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--black);
+  white-space: nowrap;
+}
+
+.filter-select-pill-remove {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.filter-select-pill-remove:hover {
+  opacity: 0.6;
+}
+
+.filter-select-pill-remove img {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+
+/* ── Date range (Publication Date) ───────────────────────── */
+
+.filter-date-row {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  padding: 8px 0;
+}
+
+/* same look as the form errors elsewhere (.field-error), lined up with the date boxes:
+   128px label + 17px gap */
+.filter-date-error {
+  margin: 0 0 0 145px;
   font-family: var(--font-body);
   font-size: 12px;
-  color: var(--neutral-600);
+  font-weight: 400;
+  color: var(--error-red);
+}
+
+.filter-date-dash {
+  display: block;
   flex-shrink: 0;
+  width: 8px;
+  height: 1px;
+}
+
+/* ── Library variant (Figma "Filter/Sort Modal - FINAL") ─── */
+
+/* the body never shrinks, so on a short screen the modal scrolls instead of squeezing
+   the rows into the footer */
+.filter-modal--library .filter-modal-body {
+  flex-shrink: 0;
+}
+
+/* one 9px gap between rows, whether a row is a search box or the date range */
+.filter-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.filter-rows > .filter-select-row + .filter-select-row {
+  margin-top: 0;
+}
+
+/* on short screens scroll the whole modal rather than cut it off; the dropdowns stay
+   inside it, which is fine because they scroll along with it */
+@media (max-height: 740px) {
+  .filter-modal--library {
+    overflow-y: auto;
+  }
 }
 
 @keyframes filterModalFadeIn {

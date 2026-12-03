@@ -1,5 +1,3 @@
-//import { PUB_LEVEL_OPTIONS } from '@containers/archived-publications/filter-modal/constants';
-
 export enum AnthologyStatus {
   NOT_STARTED = 'Not Started',
   DRAFTING = 'Drafting',
@@ -86,31 +84,57 @@ export enum AnthologyGenre {
 
 export enum SortOption {
   TITLE_ASC = 'title-asc',
+  TITLE_DESC = 'title-desc',
   AUTHOR_ASC = 'author-asc',
+  AUTHOR_DESC = 'author-desc',
   DATE_NEWEST = 'date-newest',
   DATE_OLDEST = 'date-oldest',
 }
 
 export interface FilterState {
-  sortBy: SortOption;
+  /** null means no sort is chosen. */
+  sortBy: SortOption | null;
+  /** yyyy-mm-dd, or '' when no bound is set. */
   pubDateStart: string;
   pubDateEnd: string;
-  pubLevels: AnthologyPubLevel[];
-  programs: AnthologyProgram[];
-  genres: AnthologyGenre[];
-  inventoryMin: string;
-  inventoryMax: string;
+  programs: string[];
+  /** Inventory location ids. */
+  locationIds: number[];
+  themes: string[];
+  genres: string[];
 }
 
 export const DEFAULT_FILTER_STATE: FilterState = {
-  sortBy: SortOption.TITLE_ASC,
+  sortBy: null,
   pubDateStart: '',
   pubDateEnd: '',
-  pubLevels: [],
   programs: [],
+  locationIds: [],
+  themes: [],
   genres: [],
-  inventoryMin: '',
-  inventoryMax: '',
+};
+
+/** Values match the backend's AnthologySortOption, so they're sent as-is. */
+export enum TrackerSortOption {
+  TITLE_ASC = 'title-asc',
+  TITLE_DESC = 'title-desc',
+  BYLINE_ASC = 'byline-asc',
+  BYLINE_DESC = 'byline-desc',
+  DATE_RECENT = 'date-recent',
+  DATE_OLDEST = 'date-oldest',
+}
+
+export interface TrackerFilterState {
+  /** null means no sort is chosen. */
+  sortBy: TrackerSortOption | null;
+  programs: string[];
+  staffIds: number[];
+}
+
+export const DEFAULT_TRACKER_FILTER_STATE: TrackerFilterState = {
+  sortBy: null,
+  programs: [],
+  staffIds: [],
 };
 
 export enum OmchaiRole {
@@ -136,6 +160,7 @@ export interface OmchaiEntry {
   role: OmchaiRole;
   datetimeAssigned: string;
   user: OmchaiUser;
+  anthology?: Anthology;
 }
 
 export interface Anthology {
@@ -149,6 +174,7 @@ export interface Anthology {
   pub_level: AnthologyPubLevel;
   photo_url?: string;
   photoUrl?: string;
+  gradeLevel?: string;
   genres?: string[];
   themes?: string[];
   isbn?: string;
@@ -162,6 +188,59 @@ export interface Anthology {
   sponsors?: string[];
   triggers?: string[];
   ageCategories?: string[];
+  stories?: Story[];
+}
+
+export enum AreaOfWork {
+  PLANNING = 'PLANNING',
+  PROGRAMMING = 'PROGRAMMING',
+  CHECKPOINT = 'CHECKPOINT',
+  PRODUCTION = 'PRODUCTION',
+}
+
+export enum TaskStatus {
+  NOT_STARTED = 'NOT_STARTED',
+  IN_PROGRESS = 'IN_PROGRESS',
+  COMPLETE = 'COMPLETE',
+}
+
+/** A task as the panel lists it under another: as a parent or a sub-task. */
+export interface TaskReference {
+  id: number;
+  name: string;
+  status: TaskStatus;
+}
+
+/** A task, from GET /anthologies/:anthologyId/tasks. */
+export interface Task {
+  id: number;
+  name: string;
+  note?: string | null;
+  areaOfWork?: AreaOfWork | null;
+  status: TaskStatus;
+  /** Postgres date columns, returned as YYYY-MM-DD strings. */
+  timeFrame: string;
+  dueBy: string;
+  personInCharge: { id: number; firstName: string; lastName: string } | null;
+  attachments: { id: number; fileName: string; fileUrl: string }[];
+  /** Not returned by the API yet; the panel shows them once it is. */
+  parentTask?: TaskReference | null;
+  subTasks?: TaskReference[];
+}
+
+/**
+ * What POST/PATCH /anthologies/:anthologyId/tasks accept. null clears a field,
+ * except name, status, timeFrame and dueBy, which the backend requires.
+ */
+export interface TaskBody {
+  name?: string;
+  note?: string | null;
+  areaOfWork?: AreaOfWork | null;
+  status?: TaskStatus;
+  personInChargeId?: number | null;
+  /** YYYY-MM-DD of the Monday starting the week. */
+  timeFrame?: string;
+  dueBy?: string;
 }
 
 /** Production metadata for an anthology, from GET /production-info/:anthologyId. */
@@ -180,6 +259,12 @@ export interface ProductionInfo {
   number_of_students?: number | null;
 }
 
+/** A place that holds copies of publications (e.g. a warehouse or office). */
+export interface Inventory {
+  id: number;
+  name: string;
+}
+
 export interface AnthologyInventoryLocation {
   inventoryId: number;
   name: string;
@@ -196,15 +281,9 @@ export interface AnthologyInventory {
 export interface CreateAnthologyDto {
   title: string;
   pub_level: AnthologyPubLevel;
-  themes: string[];
-  genres: string[];
-  publicationDate: string;
-  description: string;
-  programs: string[];
-  photoUrl?: string;
-  isbn: string;
-  shopifyUrl?: string;
-  inventory?: number;
+  owner_ids: number[];
+  programs?: string[];
+  publicationDate?: string;
 }
 
 export interface CreateBatchOmchaiAssignmentsDto {

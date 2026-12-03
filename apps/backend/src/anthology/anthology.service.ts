@@ -1,47 +1,132 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
-  ArrayOverlap,
-  Between,
-  FindOptionsOrder,
+  DataSource,
   FindOptionsWhere,
   In,
   Repository,
+  SelectQueryBuilder,
 } from 'typeorm';
 
 import { Anthology } from './anthology.entity';
-import { AgeCategory, AnthologyStatus, AnthologyPubLevel } from './types';
+import { OmchaiRole } from '../omchai/omchai.entity';
+import { OmchaiService } from '../omchai/omchai.service';
+import { User } from '../users/user.entity';
+import { AnthologyStatus, AnthologyPubLevel } from './types';
 import {
   AnthologySortOption,
   FilterSortAnthologyDto,
 } from './dtos/filter-anthology.dto';
+import { UpdateAnthologyDto } from './dtos/update-anthology.dto';
+import { TrackerAnthologyDto } from './dtos/tracker-anthology.dto';
+import { Role } from '../users/types';
+
+// escapes LIKE wildcards so user input is matched literally:
+//   %  matches any run of characters, including none
+//   _  matches exactly one character
+//   \  is Postgres's default LIKE escape character, so a raw one would escape the next character
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+// NOTE: ordering by expressions like LOWER() works with getMany() as long as the query
+// has no joins combined with skip/take; revisit this if pagination is added
+function applySort(
+  qb: SelectQueryBuilder<Anthology>,
+  sortBy?: AnthologySortOption,
+): void {
+  // no sort chosen: don't impose a field, keep the natural order (oldest first)
+  if (!sortBy) {
+    qb.orderBy('a.id', 'ASC');
+    return;
+  }
+
+  switch (sortBy) {
+    case AnthologySortOption.TITLE_DESC:
+      qb.orderBy('LOWER(a.title)', 'DESC');
+      break;
+    case AnthologySortOption.BYLINE_ASC:
+      qb.orderBy("NULLIF(LOWER(a.byline), '')", 'ASC', 'NULLS LAST');
+      break;
+    case AnthologySortOption.BYLINE_DESC:
+      qb.orderBy("NULLIF(LOWER(a.byline), '')", 'DESC', 'NULLS LAST');
+      break;
+    case AnthologySortOption.DATE_RECENT:
+      qb.orderBy('a.publishedDate', 'DESC', 'NULLS LAST');
+      break;
+    case AnthologySortOption.DATE_OLDEST:
+      qb.orderBy('a.publishedDate', 'ASC', 'NULLS LAST');
+      break;
+    default:
+      qb.orderBy('LOWER(a.title)', 'ASC');
+  }
+
+  if (
+    sortBy !== AnthologySortOption.TITLE_ASC &&
+    sortBy !== AnthologySortOption.TITLE_DESC
+  ) {
+    qb.addOrderBy('LOWER(a.title)', 'ASC');
+  }
+  // tiebreak so equal rows keep a stable order
+  qb.addOrderBy('a.id', 'ASC');
+}
 
 @Injectable()
 export class AnthologyService {
   constructor(
     @InjectRepository(Anthology) private repo: Repository<Anthology>,
+    private dataSource: DataSource,
+    private omchaiService: OmchaiService,
   ) {}
 
   async create(
     title: string,
-    description: string,
     pubLevel: AnthologyPubLevel,
+    ownerIds: number[],
     programs?: string[],
-    photoUrl?: string,
-    isbn?: string,
-    shopifyUrl?: string,
+    publishedDate?: string,
   ) {
-    const anthology = this.repo.create({
-      title,
-      description,
-      pubLevel,
-      programs,
-      photoUrl,
-      isbn,
-      shopifyUrl,
-    });
+    // create an anthology and assign its owner in one all-or-nothing transaction
+    // prevents accidentally creating an unassigned anthology if a failure occurs
+    return this.dataSource.transaction(async (transactionManager) => {
+      const owners = await transactionManager.findBy(User, {
+        id: In(ownerIds),
+      });
+      if (owners.length !== ownerIds.length) {
+        const foundIds = new Set(owners.map((owner) => owner.id));
+        const missingIds = ownerIds.filter((id) => !foundIds.has(id));
+        throw new NotFoundException(
+          `Owners not found: ${missingIds.join(', ')}`,
+        );
+      }
 
-    return this.repo.save(anthology);
+      const transactionRepo = transactionManager.getRepository(Anthology);
+      const newAnthology = transactionRepo.create({
+        title,
+        pubLevel,
+        programs,
+      });
+      // only convert to a Date if a publishedDate was provided
+      if (publishedDate) {
+        newAnthology.publishedDate = new Date(publishedDate);
+      }
+      const anthology = await transactionRepo.save(newAnthology);
+
+      await this.omchaiService.createMany(
+        ownerIds.map((ownerId) => ({
+          anthologyId: anthology.id,
+          userId: ownerId,
+          role: OmchaiRole.OWNER,
+        })),
+        transactionManager,
+      );
+
+      return anthology;
+    });
   }
 
   findOne(id: number) {
@@ -68,14 +153,79 @@ export class AnthologyService {
     return this.repo.find({ where: { publishedDate } });
   }
 
-  async update(id: number, attrs: Partial<Anthology>) {
+  findForTracker(dto: TrackerAnthologyDto, user: User): Promise<Anthology[]> {
+    const where: FindOptionsWhere<Anthology> = {};
+
+    if (dto.status) {
+      where.status = dto.status;
+    }
+
+    if (user.role !== Role.ADMIN) {
+      where.id = In(
+        (user.omchaiAssignments ?? []).map(
+          (assignment) => assignment.anthology.id,
+        ),
+      );
+    }
+
+    return this.repo.find({ where });
+  }
+
+  async update(id: number, updateAnthologyDto: UpdateAnthologyDto) {
     const anthology = await this.findOne(id);
 
     if (!anthology) {
       throw new NotFoundException('Anthology not found');
     }
 
-    Object.assign(anthology, attrs);
+    const { photo_url, shopify_url, pub_level, publicationDate, ...rest } =
+      updateAnthologyDto;
+    const attrs: Partial<Anthology> = { ...rest };
+
+    // DTO fields use snake_case to match the create payload, but the entity's
+    // TS properties (and therefore what TypeORM actually persists) are camelCase.
+    // TODO: switch to consistent naming so we no longer need this block below
+    if (photo_url !== undefined) attrs.photoUrl = photo_url;
+    if (shopify_url !== undefined) attrs.shopifyUrl = shopify_url;
+    if (pub_level !== undefined) attrs.pubLevel = pub_level;
+    // An empty value clears the date (the column is nullable)
+    if (publicationDate !== undefined)
+      attrs.publishedDate = publicationDate
+        ? new Date(publicationDate)
+        : (null as unknown as undefined);
+
+    const updated = Object.assign(anthology, attrs);
+
+    if (
+      attrs.status !== undefined &&
+      attrs.status !== AnthologyStatus.NOT_STARTED
+    ) {
+      const missingFields: string[] = [];
+      if (!updated.title?.trim()) missingFields.push('title');
+      if (!updated.description?.trim()) missingFields.push('description');
+      if (!updated.genres?.length) missingFields.push('genres');
+      if (!updated.programs?.length) missingFields.push('programs');
+      if (!updated.pubLevel) missingFields.push('publication level');
+
+      if (missingFields.length) {
+        throw new BadRequestException({
+          message: 'Required publication fields are missing',
+          missingFields,
+        });
+      }
+    }
+
+    if (
+      updated.status === AnthologyStatus.CAN_BE_SHARED &&
+      (updated.pubLevel === AnthologyPubLevel.PERFECT_BOUND ||
+        updated.pubLevel === AnthologyPubLevel.SIGNATURE) &&
+      !updated.isbn?.trim()
+    ) {
+      throw new BadRequestException({
+        message: 'An ISBN is required for this publication level',
+        missingFields: ['ISBN'],
+      });
+    }
 
     return this.repo.save(anthology);
   }
@@ -101,34 +251,60 @@ export class AnthologyService {
     return this.repo.save(anthology);
   }
 
+  // all filters combine with AND; empty lists and blank search are ignored
   findWithFilterSort(dto: FilterSortAnthologyDto): Promise<Anthology[]> {
-    const where: FindOptionsWhere<Anthology> = {};
-    const order: FindOptionsOrder<Anthology> = {};
+    const qb = this.repo.createQueryBuilder('a');
 
     if (dto.pubDateRange) {
-      where.publishedDate = Between(
-        new Date(dto.pubDateRange.start),
-        new Date(dto.pubDateRange.end),
-      );
+      // The dates go in as the strings they are. As Date objects, '2026-02-03' is UTC
+      // midnight, which is still the 2nd on a server west of UTC, so the range would
+      // shift a day: the day before the start in, the end day out.
+      qb.andWhere('a.publishedDate BETWEEN :start AND :end', {
+        start: dto.pubDateRange.start,
+        end: dto.pubDateRange.end,
+      });
     }
     if (dto.pubLevels?.length) {
-      where.pubLevel = In(dto.pubLevels);
+      qb.andWhere('a.pubLevel IN (:...pubLevels)', {
+        pubLevels: dto.pubLevels,
+      });
     }
     if (dto.genres?.length) {
-      where.genres = ArrayOverlap(dto.genres);
+      qb.andWhere('a.genres && :genres', { genres: dto.genres });
     }
     if (dto.programs?.length) {
-      where.programs = ArrayOverlap(dto.programs);
+      qb.andWhere('a.programs && :programs', { programs: dto.programs });
+    }
+    // unlike genres and programs, themes is still a comma-separated text column, and
+    // older rows can hold the literal '[]' for "no themes"
+    if (dto.themes?.length) {
+      qb.andWhere("string_to_array(NULLIF(a.themes, '[]'), ',') && :themes", {
+        themes: dto.themes,
+      });
     }
 
-    if (dto.sortBy === AnthologySortOption.TITLE_ASC) {
-      order.title = 'ASC';
-    } else if (dto.sortBy === AnthologySortOption.DATE_RECENT) {
-      order.publishedDate = 'DESC';
-    } else if (dto.sortBy === AnthologySortOption.DATE_OLDEST) {
-      order.publishedDate = 'ASC';
+    const search = dto.search?.trim();
+    if (search) {
+      qb.andWhere('a.title ILIKE :search', {
+        search: `%${escapeLike(search)}%`,
+      });
+    }
+    // EXISTS rather than a join so a publication with several matching staff appears once
+    if (dto.staffIds?.length) {
+      qb.andWhere(
+        'EXISTS (SELECT 1 FROM omchais o WHERE o.anthology = a.id AND o."user" IN (:...staffIds))',
+        { staffIds: dto.staffIds },
+      );
+    }
+    // a holding row with zero copies means the location is out of stock, so it doesn't count
+    if (dto.locationIds?.length) {
+      qb.andWhere(
+        'EXISTS (SELECT 1 FROM inventoryholdings h WHERE h.anthology = a.id AND h.inventory IN (:...locationIds) AND h."numCopies" > 0)',
+        { locationIds: dto.locationIds },
+      );
     }
 
-    return this.repo.find({ where, order });
+    applySort(qb, dto.sortBy);
+    return qb.getMany();
   }
 }

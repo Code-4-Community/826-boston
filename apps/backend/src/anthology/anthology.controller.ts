@@ -15,7 +15,10 @@ import {
   ParseFilePipe,
   MaxFileSizeValidator,
   FileTypeValidator,
+  Req,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AnthologyService } from './anthology.service';
 import { Anthology } from './anthology.entity';
@@ -27,8 +30,10 @@ import {
   ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiCreatedResponse,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { FilterSortAnthologyDto } from './dtos/filter-anthology.dto';
+import { User } from '../users/user.entity';
 import { OmchaiRoles, Public, UserStatus } from '../auth/roles.decorator';
 import { OmchaiRole } from 'src/omchai/omchai.entity';
 import { CreateAnthologyDto } from './dtos/create-anthology.dto';
@@ -37,7 +42,7 @@ import { Role } from 'src/users/types';
 import { AwsS3Service } from '../aws/aws-s3.service';
 import { InventoryHoldingService } from '../inventory-holding/inventory-holding.service';
 import { AnthologyInventoryDto } from '../inventory-holding/dto/anthology-inventory.dto';
-import { AnthologyPubLevel } from './types';
+import { TrackerAnthologyDto } from './dtos/tracker-anthology.dto';
 import { UploadedFileType } from 'src/shared/types';
 
 @ApiTags('Anthologies')
@@ -53,8 +58,8 @@ export class AnthologyController {
   @ApiOperation({
     summary: 'Filter and sort anthologies',
     description:
-      'Retrieves anthologies with optional filtering by publication date range, publication levels, programs, and genres. ' +
-      'Results can be sorted by a specified field.',
+      'Retrieves anthologies with optional filtering by publication date range, publication levels, programs, genres, themes, and inventory locations. ' +
+      'Results can be sorted by a specified field; without one they come back oldest first.',
   })
   @ApiOkResponse({
     description: 'Anthologies retrieved successfully',
@@ -84,9 +89,36 @@ export class AnthologyController {
       },
     },
   })
+  @ApiUnauthorizedResponse({
+    description: 'staffIds was sent without logging in',
+  })
   @Post('filter-sort')
-  filterSort(@Body() dto: FilterSortAnthologyDto): Promise<Anthology[]> {
+  filterSort(
+    @Body() dto: FilterSortAnthologyDto,
+    @Req() request: Request & { user?: Partial<User> },
+  ): Promise<Anthology[]> {
+    // the route is public, but OMCHAI assignments aren't, so filtering by staff needs a
+    // logged-in user from our DB (a token-only stand-in from JwtStrategy has no id)
+    if (dto.staffIds?.length && typeof request.user?.id !== 'number') {
+      throw new UnauthorizedException('Log in to filter by staff');
+    }
     return this.anthologyService.findWithFilterSort(dto);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Get publications for the current user’s tracker',
+    description:
+      'Admins receive every publication. Standard users receive only publications where they have an Omchai assignment.',
+  })
+  @ApiOkResponse({ description: 'Tracker publications retrieved successfully' })
+  @ApiBadRequestResponse({ description: 'Invalid tracker parameters' })
+  @Post('tracker')
+  tracker(
+    @Body() dto: TrackerAnthologyDto,
+    @Req() request: Request & { user: User },
+  ): Promise<Anthology[]> {
+    return this.anthologyService.findForTracker(dto, request.user);
   }
 
   @Public()
@@ -271,13 +303,11 @@ export class AnthologyController {
       example: {
         id: 42,
         title: 'New Anthology 2024',
-        description: 'A new collection of student works',
+        description: '',
         status: 'Not Started',
-        pubLevel: 'internal',
-        programs: ['after-school', 'workshop'],
-        photoUrl: null,
-        isbn: null,
-        shopifyUrl: null,
+        pubLevel: 'Zine',
+        programs: ['Tutoring'],
+        publishedDate: '2026-06-01',
       },
     },
   })
@@ -291,6 +321,16 @@ export class AnthologyController {
       },
     },
   })
+  @ApiNotFoundResponse({
+    description: 'One or more owner IDs do not match a user',
+    schema: {
+      example: {
+        statusCode: 404,
+        message: 'Owners not found: 99',
+        error: 'Not Found',
+      },
+    },
+  })
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async createAnthology(
@@ -298,12 +338,10 @@ export class AnthologyController {
   ): Promise<Anthology> {
     return this.anthologyService.create(
       createAnthologyDto.title,
-      createAnthologyDto.description,
-      createAnthologyDto.pub_level as AnthologyPubLevel,
+      createAnthologyDto.pub_level,
+      createAnthologyDto.owner_ids,
       createAnthologyDto.programs,
-      createAnthologyDto.photo_url,
-      createAnthologyDto.isbn,
-      createAnthologyDto.shopify_url,
+      createAnthologyDto.publicationDate,
     );
   }
 
@@ -355,25 +393,15 @@ export class AnthologyController {
     @Param('id', ParseIntPipe) id: number,
     @Body() updateAnthologyDto: UpdateAnthologyDto,
   ): Promise<Anthology> {
-    const { photo_url, shopify_url, pub_level, ...rest } = updateAnthologyDto;
-    const attrs: Partial<Anthology> = { ...rest };
-
-    // DTO fields use snake_case to match the create payload, but the entity's
-    // TS properties (and therefore what TypeORM actually persists) are camelCase.
-    if (photo_url !== undefined) attrs.photoUrl = photo_url;
-    if (shopify_url !== undefined) attrs.shopifyUrl = shopify_url;
-    if (pub_level !== undefined)
-      attrs.pubLevel = pub_level as AnthologyPubLevel;
-
-    return this.anthologyService.update(id, attrs);
+    return this.anthologyService.update(id, updateAnthologyDto);
   }
 
   @ApiBearerAuth()
-  @UserStatus(Role.ADMIN)
+  @OmchaiRoles(OmchaiRole.OWNER, OmchaiRole.MANAGER)
   @ApiOperation({
     summary: 'Upload anthology cover image',
     description:
-      'Uploads a cover image for an anthology. Accepts JPEG, PNG, GIF, or WebP images up to 5MB. Admin-only endpoint.',
+      'Uploads a cover image for an anthology. Accepts JPEG, PNG, GIF, or WebP images up to 5MB. Requires OWNER or MANAGER role (admins are always allowed).',
   })
   @ApiOkResponse({
     description: 'Cover image uploaded successfully',
@@ -439,8 +467,6 @@ export class AnthologyController {
       key,
       file.mimetype,
     );
-    return this.anthologyService.update(id, {
-      photoUrl: url,
-    } as UpdateAnthologyDto);
+    return this.anthologyService.update(id, { photo_url: url });
   }
 }
