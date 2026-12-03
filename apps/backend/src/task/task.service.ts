@@ -55,7 +55,7 @@ export class TaskService {
         areaOfWork,
         personInCharge: { id: personInChargeId },
       },
-      relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subTasks'],
       order: { dueBy: sort },
     });
 
@@ -106,7 +106,7 @@ export class TaskService {
   ): Promise<TaskResponseDto> {
     const task = await this.taskRepository.findOne({
       where: { id: taskId, anthology: { id: anthologyId } },
-      relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subTasks'],
     });
     if (!task) {
       throw new NotFoundException(
@@ -169,7 +169,7 @@ export class TaskService {
   ): Promise<TaskResponseDto> {
     const task = await this.taskRepository.findOne({
       where: { id: taskId, anthology: { id: anthologyId } },
-      relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subTasks'],
     });
     if (!task) {
       throw new NotFoundException(
@@ -326,7 +326,7 @@ export class TaskService {
       })),
       parentTask: t.parentTask ? this.toSummaryDto(t.parentTask) : null,
       // Sorted by id so the order doesn't depend on how the database joins
-      subtasks: (t.subtasks ?? [])
+      subTasks: (t.subTasks ?? [])
         .map((s) => this.toSummaryDto(s))
         .sort((a, b) => a.id - b.id),
     };

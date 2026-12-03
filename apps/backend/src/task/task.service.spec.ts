@@ -114,7 +114,7 @@ describe('TaskService', () => {
           fileUrl: 'tasks/attachments/First_Draft.pdf',
         } as TaskAttachment,
       ],
-      subtasks: [],
+      subTasks: [],
       createdAt: new Date('2026-10-01'),
       updatedAt: new Date('2026-10-01'),
     };
@@ -146,7 +146,7 @@ describe('TaskService', () => {
           areaOfWork: AreaOfWork.CHECKPOINT,
           personInCharge: { id: 2 },
         },
-        relations: ['personInCharge', 'attachments', 'parentTask', 'subtasks'],
+        relations: ['personInCharge', 'attachments', 'parentTask', 'subTasks'],
         order: { dueBy: SortOrder.DESC },
       });
       expect(result).toEqual([
@@ -185,7 +185,7 @@ describe('TaskService', () => {
       };
       mockAnthologyRepository.findOne.mockResolvedValue({ id: 1 });
       mockTaskRepository.find.mockResolvedValue([
-        { ...mockTask, parentTask: parent, subtasks: [subtaskB, subtaskA] },
+        { ...mockTask, parentTask: parent, subTasks: [subtaskB, subtaskA] },
       ]);
 
       const [result] = await service.findByAnthologyId(1, SortOrder.ASC);
@@ -195,7 +195,7 @@ describe('TaskService', () => {
         name: 'Author Approval',
         status: TaskStatus.IN_PROGRESS,
       });
-      expect(result.subtasks).toEqual([
+      expect(result.subTasks).toEqual([
         { id: 11, name: 'Send Form', status: TaskStatus.NOT_STARTED },
         { id: 12, name: 'Sign Form', status: TaskStatus.COMPLETE },
       ]);
@@ -292,7 +292,7 @@ describe('TaskService', () => {
         personInCharge: { id: 2, firstName: 'John', lastName: 'Doe' },
         attachments: [],
         parentTask: null,
-        subtasks: [],
+        subTasks: [],
       });
     });
 
@@ -326,7 +326,7 @@ describe('TaskService', () => {
         personInCharge: null,
         attachments: [],
         parentTask: null,
-        subtasks: [],
+        subTasks: [],
       });
     });
 
@@ -427,7 +427,7 @@ describe('TaskService', () => {
         email: 'john@example.com',
       } as User,
       attachments: [],
-      subtasks: [],
+      subTasks: [],
       createdAt: new Date('2026-10-01'),
       updatedAt: new Date('2026-10-01'),
     } as Task;
@@ -546,7 +546,7 @@ describe('TaskService', () => {
         personInCharge: { id: 3, firstName: 'Jane', lastName: 'Smith' },
         attachments: [],
         parentTask: null,
-        subtasks: [],
+        subTasks: [],
       });
     });
 
