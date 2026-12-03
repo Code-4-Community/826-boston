@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import apiClient from '../../api/apiClient';
-import { Task, TaskStatus } from '../../types';
+import { Task, TaskReference, TaskStatus } from '../../types';
 import PaperclipIcon from '../../assets/icons/paperclip.svg';
 import ListViewIcon from '../../assets/icons/view-list.svg';
 import BoardViewIcon from '../../assets/icons/view-board.svg';
@@ -30,17 +30,40 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
   // The task open in the side panel, or a new one being filled in. Each new
   // one gets its own number, so one that is still being created when its panel
   // is closed can't take over a later one.
+  // A new one can start out under a task, from "Add Task +" on that task.
   const [panel, setPanel] = useState<
-    { taskId: number } | { draft: number } | null
+    { taskId: number } | { draft: number; parent: TaskReference | null } | null
   >(null);
   const drafts = useRef(0);
   // A save that failed after its panel was already closed
   const [error, setError] = useState<string | null>(null);
 
-  const open = (next: { taskId: number } | { draft: number }) => {
+  const open = (
+    next: { taskId: number } | { draft: number; parent: TaskReference | null },
+  ) => {
     setError(null);
     setPanel(next);
   };
+
+  // Each task carries copies of its parent and sub-tasks (id, name, status),
+  // so changing a task that is linked to others leaves their copies stale.
+  // Reloading the list brings them up to date. Only the latest reload counts,
+  // so a slow earlier one can't put older data back, or a deleted task.
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const reloads = useRef(0);
+  const reload = () => {
+    const mine = ++reloads.current;
+    apiClient
+      .getTasks(anthologyId)
+      .then((data) => {
+        if (mine === reloads.current) setTasks(data);
+      })
+      // The change itself is already shown; the copies catch up on the next load
+      .catch(() => undefined);
+  };
+  const isLinked = (task: Task | undefined) =>
+    !!task && (task.parentTask !== null || task.subTasks.length > 0);
 
   useEffect(() => {
     apiClient
@@ -56,6 +79,7 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
 
   const today = getToday();
   const draft = panel && 'draft' in panel ? panel.draft : null;
+  const draftParent = panel && 'draft' in panel ? panel.parent : null;
   const creating = draft !== null;
   // undefined when the open task is no longer in the list
   const openTask =
@@ -133,7 +157,9 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                     type="button"
                     className="documents-add-btn"
                     aria-label="Add task"
-                    onClick={() => open({ draft: ++drafts.current })}
+                    onClick={() =>
+                      open({ draft: ++drafts.current, parent: null })
+                    }
                   >
                     +
                   </button>
@@ -217,12 +243,20 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
           anthologyId={anthologyId}
           task={openTask}
           canEdit={canEdit}
+          tasks={tasks}
+          initialParent={draftParent}
+          onOpenTask={(taskId) => open({ taskId })}
+          onAddSubTask={(parent) => open({ draft: ++drafts.current, parent })}
           onClose={() => setPanel(null)}
           // Replace only: a response that lands late can't bring back a
           // task that has since been deleted
-          onSaved={(saved) =>
-            setTasks((prev) => prev.map((t) => (t.id === saved.id ? saved : t)))
-          }
+          onSaved={(saved) => {
+            const before = tasksRef.current.find((t) => t.id === saved.id);
+            setTasks((prev) =>
+              prev.map((t) => (t.id === saved.id ? saved : t)),
+            );
+            if (isLinked(before) || isLinked(saved)) reload();
+          }}
           onCreated={(created) => {
             setTasks((prev) => [...prev, created]);
             // Open it, unless this draft's panel is no longer the open one
@@ -231,10 +265,15 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                 ? { taskId: created.id }
                 : prev,
             );
+            // Its parent now lists it as a sub-task
+            if (created.parentTask) reload();
           }}
           onDeleted={(taskId) => {
+            const deleted = tasksRef.current.find((t) => t.id === taskId);
             setTasks((prev) => prev.filter((t) => t.id !== taskId));
             setPanel(null);
+            // Its sub-tasks stay, but no longer belong to it
+            if (isLinked(deleted)) reload();
           }}
           onError={setError}
         />

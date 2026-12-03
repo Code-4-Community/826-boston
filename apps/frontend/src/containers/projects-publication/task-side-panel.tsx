@@ -37,6 +37,8 @@ interface Values {
   areaOfWork: AreaOfWork | null;
   status: TaskStatus;
   person: Person | null;
+  // The task this one is a sub-task of
+  parent: TaskReference | null;
   timeFrame: string;
   dueBy: string;
 }
@@ -47,6 +49,7 @@ const EMPTY: Values = {
   areaOfWork: null,
   status: TaskStatus.NOT_STARTED,
   person: null,
+  parent: null,
   timeFrame: '',
   dueBy: '',
 };
@@ -79,6 +82,7 @@ function valuesOf(task: Task): Values {
     areaOfWork: task.areaOfWork ?? null,
     status: task.status,
     person: task.personInCharge,
+    parent: task.parentTask,
     timeFrame: task.timeFrame,
     dueBy: task.dueBy,
   };
@@ -93,14 +97,29 @@ function toBody(patch: Partial<Values>): TaskBody {
   if (patch.person !== undefined) {
     body.personInChargeId = patch.person ? patch.person.id : null;
   }
+  if (patch.parent !== undefined) {
+    body.parentTaskId = patch.parent ? patch.parent.id : null;
+  }
   if (patch.timeFrame !== undefined) body.timeFrame = patch.timeFrame;
   if (patch.dueBy !== undefined) body.dueBy = patch.dueBy;
   return body;
 }
 
-// The API has no parent or sub-task data yet, so these controls are shown but
-// can't be used until it does
-const SUB_TASKS_UNAVAILABLE = "Sub-tasks aren't available yet.";
+// Every task below `taskId`, at any depth, among the loaded tasks. The set
+// also stops this looping on data that already contains a cycle.
+function descendantIds(tasks: Task[], taskId: number): Set<number> {
+  const found = new Set<number>();
+  const queue = [taskId];
+  for (let i = 0; i < queue.length; i++) {
+    for (const t of tasks) {
+      if (t.parentTask?.id === queue[i] && !found.has(t.id)) {
+        found.add(t.id);
+        queue.push(t.id);
+      }
+    }
+  }
+  return found;
+}
 
 // A task listed under another: its status icon and name
 const TaskReferenceRow: React.FC<{ reference: TaskReference }> = ({
@@ -418,6 +437,14 @@ interface Props {
   task: Task | null;
   // Owner, Manager and admins; everyone else sees the task read-only
   canEdit: boolean;
+  // Every task on this publication, to choose the one this task belongs to
+  tasks: Task[];
+  // A new task starts out as a sub-task of this one
+  initialParent?: TaskReference | null;
+  // Opens another task: the one this belongs to, or one of its sub-tasks
+  onOpenTask: (taskId: number) => void;
+  // Starts a new task under this one
+  onAddSubTask: (parent: TaskReference) => void;
   onClose: () => void;
   // An existing task after it was edited or given an attachment
   onSaved: (task: Task) => void;
@@ -432,13 +459,20 @@ const TaskSidePanel: React.FC<Props> = ({
   anthologyId,
   task,
   canEdit,
+  tasks,
+  initialParent = null,
+  onOpenTask,
+  onAddSubTask,
   onClose,
   onSaved,
   onCreated,
   onDeleted,
   onError,
 }) => {
-  const [draft, setDraft] = useState<Values>(EMPTY);
+  const [draft, setDraft] = useState<Values>({
+    ...EMPTY,
+    parent: initialParent,
+  });
   const [members, setMembers] = useState<Person[]>([]);
   // Saves and uploads run one after another, so their responses can't land out
   // of order; `pending` counts those queued or in flight.
@@ -454,8 +488,10 @@ const TaskSidePanel: React.FC<Props> = ({
   // Sub-tasks come first in the design, but with none to show the attachments
   // are the useful tab to land on
   const [tab, setTab] = useState<'sub-tasks' | 'attachments'>(
-    task?.subTasks?.length ? 'sub-tasks' : 'attachments',
+    task?.subTasks.length ? 'sub-tasks' : 'attachments',
   );
+  // The Task row is showing its list of tasks to choose from
+  const [pickingTask, setPickingTask] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -508,6 +544,15 @@ const TaskSidePanel: React.FC<Props> = ({
     values.person && !members.some((m) => m.id === values.person?.id)
       ? [values.person, ...members]
       : members;
+
+  // Any task on this publication except this one and those under it: putting
+  // a task under one of its own sub-tasks would make a loop. The server still
+  // refuses anything else that is not allowed.
+  const blocked = task ? descendantIds(tasks, task.id).add(task.id) : null;
+  const taskChoices: TaskReference[] = tasks
+    .filter((t) => !blocked?.has(t.id))
+    .map(({ id, name, status }) => ({ id, name, status }));
+  const currentParent = values.parent;
 
   // Runs the request once any before it have finished, and hands the task it
   // returns to `done`. Resolves to whether it worked. A failure is shown here,
@@ -568,6 +613,7 @@ const TaskSidePanel: React.FC<Props> = ({
             ...(next.note ? { note: next.note } : {}),
             ...(next.areaOfWork ? { areaOfWork: next.areaOfWork } : {}),
             ...(next.person ? { personInChargeId: next.person.id } : {}),
+            ...(next.parent ? { parentTaskId: next.parent.id } : {}),
           }),
         onCreated,
         (message) =>
@@ -718,19 +764,76 @@ const TaskSidePanel: React.FC<Props> = ({
       )}
 
       <dl className="task-panel__fields">
-        <Field label="Parent">
-          {task?.parentTask ? (
-            <span className="task-panel__reference">
-              <TaskReferenceRow reference={task.parentTask} />
-            </span>
-          ) : (
-            <span
-              className="task-panel__text task-panel__placeholder"
-              aria-disabled={canEdit ? true : undefined}
-              title={canEdit ? SUB_TASKS_UNAVAILABLE : undefined}
+        {/* The task this one is a sub-task of. Clicking it opens that task;
+            changing it is a separate control, since only editors can. */}
+        <Field label="Task">
+          {pickingTask && editable ? (
+            <select
+              className="task-panel__control"
+              autoFocus
+              aria-label="Task"
+              value={currentParent?.id ?? ''}
+              onChange={(e) => {
+                setPickingTask(false);
+                const id = Number(e.target.value);
+                const parent = taskChoices.find((t) => t.id === id) ?? null;
+                if ((parent?.id ?? null) !== (currentParent?.id ?? null)) {
+                  void change({ parent });
+                }
+              }}
+              onBlur={() => setPickingTask(false)}
             >
-              {canEdit ? 'Add a parent task.' : '—'}
+              <option value="">No task</option>
+              {/* Kept listed while chosen, even if it is no longer in the list */}
+              {currentParent &&
+                !taskChoices.some((t) => t.id === currentParent.id) && (
+                  <option value={currentParent.id}>{currentParent.name}</option>
+                )}
+              {taskChoices.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          ) : currentParent ? (
+            <span className="task-panel__task-row">
+              {task ? (
+                <button
+                  type="button"
+                  className="task-panel__reference task-panel__reference--link"
+                  onClick={() => onOpenTask(currentParent.id)}
+                >
+                  <TaskReferenceRow reference={currentParent} />
+                </button>
+              ) : (
+                // Not a link while this task is only a draft: leaving would
+                // lose what has been typed
+                <span className="task-panel__reference">
+                  <TaskReferenceRow reference={currentParent} />
+                </span>
+              )}
+              {editable && (
+                <button
+                  type="button"
+                  className="task-panel__link-button"
+                  aria-label="Change task"
+                  onClick={() => setPickingTask(true)}
+                >
+                  Change
+                </button>
+              )}
             </span>
+          ) : editable ? (
+            <button
+              type="button"
+              className="task-panel__edit"
+              aria-label="Edit task"
+              onClick={() => setPickingTask(true)}
+            >
+              <span className="task-panel__placeholder">Add a task.</span>
+            </button>
+          ) : (
+            <span className="task-panel__text">—</span>
           )}
         </Field>
 
@@ -869,22 +972,33 @@ const TaskSidePanel: React.FC<Props> = ({
 
         {tab === 'sub-tasks' && (
           <>
-            {canEdit && (
+            {canEdit && task && (
               <button
                 type="button"
                 className="task-panel__button"
-                disabled
-                title={SUB_TASKS_UNAVAILABLE}
+                onClick={() =>
+                  onAddSubTask({
+                    id: task.id,
+                    name: task.name,
+                    status: task.status,
+                  })
+                }
               >
                 Add Task +
               </button>
             )}
 
-            {task?.subTasks?.length ? (
+            {task?.subTasks.length ? (
               <ul className="task-panel__references">
                 {task.subTasks.map((subTask) => (
-                  <li key={subTask.id} className="task-panel__reference">
-                    <TaskReferenceRow reference={subTask} />
+                  <li key={subTask.id}>
+                    <button
+                      type="button"
+                      className="task-panel__reference task-panel__reference--link"
+                      onClick={() => onOpenTask(subTask.id)}
+                    >
+                      <TaskReferenceRow reference={subTask} />
+                    </button>
                   </li>
                 ))}
               </ul>
