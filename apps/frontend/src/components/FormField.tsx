@@ -1,15 +1,16 @@
-interface FieldProps {
+import './FormField.css';
+
+interface FormFieldProps {
   label: string;
   required?: boolean;
   children: React.ReactNode;
 }
 
-// TODO: similar Field components are used in a few places and should be shared
-export default function Field({
+export default function FormField({
   label,
   required = false,
   children,
-}: FieldProps) {
+}: FormFieldProps) {
   return (
     <div className="field">
       <label className="field__label">

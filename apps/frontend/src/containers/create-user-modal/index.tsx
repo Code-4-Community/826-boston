@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Role from '@api/dtos/role';
+import FormField from '@components/FormField';
 import SearchIcon from '../../assets/icons/search.svg';
 import '../people/people.css';
 
@@ -16,23 +17,6 @@ interface CreateUserModalProps {
   onSave: (form: CreateUserFormState) => void;
   positions: string[];
   errorMessage?: string;
-}
-
-interface FieldProps {
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-}
-
-function Field({ label, required = false, children }: FieldProps) {
-  return (
-    <div className="field">
-      <label className="field__label">
-        {label} {required && <span className="field__required">*</span>}
-      </label>
-      {children}
-    </div>
-  );
 }
 
 const INITIAL_FORM: CreateUserFormState = {
@@ -101,7 +85,7 @@ export default function CreateUserModal({
       <div className="people-modal">
         <div className="people-modal__header">
           <div className="people-modal__header-row">
-            <h1 className="people-modal__title">Add a member</h1>
+            <h1 className="people-modal__title">Add a user</h1>
             <button className="people-modal__close" onClick={onClose}>
               ×
             </button>
@@ -109,25 +93,25 @@ export default function CreateUserModal({
         </div>
 
         <div className="people-modal__body">
-          <Field label="First name" required>
+          <FormField label="First Name" required>
             <input
               className="input"
-              placeholder="Title"
+              placeholder="Enter Name"
               value={form.firstName}
               onChange={(e) => set('firstName', e.target.value)}
             />
-          </Field>
+          </FormField>
 
-          <Field label="Last name" required>
+          <FormField label="Last Name" required>
             <input
               className="input"
-              placeholder="Last name"
+              placeholder="Enter Name"
               value={form.lastName}
               onChange={(e) => set('lastName', e.target.value)}
             />
-          </Field>
+          </FormField>
 
-          <Field label="Email" required>
+          <FormField label="Email" required>
             <input
               className="input"
               type="email"
@@ -135,8 +119,8 @@ export default function CreateUserModal({
               value={form.email}
               onChange={(e) => set('email', e.target.value)}
             />
-          </Field>
-          <Field label="Position">
+          </FormField>
+          <FormField label="Position">
             <div className="people-modal__position" ref={positionRef}>
               <div className="people-modal__position-control">
                 <input
@@ -170,9 +154,9 @@ export default function CreateUserModal({
                 </div>
               )}
             </div>
-          </Field>
+          </FormField>
 
-          <Field label="Admin rights" required>
+          <FormField label="Admin rights" required>
             <select
               className="input input--select"
               value={form.role}
@@ -184,7 +168,7 @@ export default function CreateUserModal({
               <option value={Role.ADMIN}>Admin</option>
               <option value={Role.STANDARD}>Standard</option>
             </select>
-          </Field>
+          </FormField>
         </div>
 
         {errorMessage && (

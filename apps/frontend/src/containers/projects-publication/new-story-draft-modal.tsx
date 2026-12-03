@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import '../../containers/create-publication-modal/styles.css';
 import apiClient from '../../api/apiClient';
+import FormField from '../../components/FormField';
 
 const MIN_GRADE = 1;
 const MAX_GRADE = 12;
@@ -9,23 +10,6 @@ interface Props {
   anthologyId: number;
   onClose: () => void;
   onSaved: () => void;
-}
-
-interface FieldProps {
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-}
-
-function Field({ label, required = false, children }: FieldProps) {
-  return (
-    <div className="field">
-      <label className="field__label">
-        {label} {required && <span className="field__required">*</span>}
-      </label>
-      {children}
-    </div>
-  );
 }
 
 export default function NewStoryDraftModal({
@@ -102,7 +86,7 @@ export default function NewStoryDraftModal({
           )}
 
           <div className="field-row">
-            <Field label="First Name" required>
+            <FormField label="First Name" required>
               <input
                 className="input"
                 placeholder="Author's first name"
@@ -110,8 +94,8 @@ export default function NewStoryDraftModal({
                 onChange={(e) => setFirstName(e.target.value)}
                 disabled={saving}
               />
-            </Field>
-            <Field label="Last Name" required>
+            </FormField>
+            <FormField label="Last Name" required>
               <input
                 className="input"
                 placeholder="Author's last name"
@@ -119,10 +103,10 @@ export default function NewStoryDraftModal({
                 onChange={(e) => setLastName(e.target.value)}
                 disabled={saving}
               />
-            </Field>
+            </FormField>
           </div>
 
-          <Field label="Name in Book">
+          <FormField label="Name in Book">
             <input
               className="input"
               placeholder="Author's name as it appears in the book"
@@ -130,10 +114,10 @@ export default function NewStoryDraftModal({
               onChange={(e) => setNameInBook(e.target.value)}
               disabled={saving}
             />
-          </Field>
+          </FormField>
 
           <div className="field-row">
-            <Field label="Grade">
+            <FormField label="Grade">
               <input
                 className="input"
                 type="number"
@@ -145,8 +129,8 @@ export default function NewStoryDraftModal({
                 onChange={(e) => setGrade(e.target.value)}
                 disabled={saving}
               />
-            </Field>
-            <Field label="Class Period">
+            </FormField>
+            <FormField label="Class Period">
               <input
                 className="input"
                 placeholder="e.g. Edwards 1/6"
@@ -154,10 +138,10 @@ export default function NewStoryDraftModal({
                 onChange={(e) => setClassPeriod(e.target.value)}
                 disabled={saving}
               />
-            </Field>
+            </FormField>
           </div>
 
-          <Field label="Document Link" required>
+          <FormField label="Document Link" required>
             <input
               className="input"
               placeholder="Paste Google Doc or Drive link"
@@ -165,7 +149,7 @@ export default function NewStoryDraftModal({
               onChange={(e) => setDocLink(e.target.value)}
               disabled={saving}
             />
-          </Field>
+          </FormField>
         </div>
 
         <div className="modal__footer">

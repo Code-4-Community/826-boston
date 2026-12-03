@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import '../../containers/create-publication-modal/styles.css';
 import apiClient from '../../api/apiClient';
+import FormField from '../../components/FormField';
 import { StoryDraft } from '../../types';
 import SearchIcon from '../../assets/icons/search.svg';
 import { STORY_DRAFT_CHECKPOINTS } from './checkpoints';
@@ -114,8 +115,7 @@ export default function AddDocumentModal({
           )}
 
           {/* Ask Aaron about what to do for css/design here */}
-          <div className="field">
-            <label className="field__label">Student</label>
+          <FormField label="Student">
             <div className="add-doc__search">
               <input
                 className="input"
@@ -145,7 +145,7 @@ export default function AddDocumentModal({
                 </ul>
               )}
             </div>
-          </div>
+          </FormField>
 
           {selectedDraft && (
             <div className="add-doc__card">

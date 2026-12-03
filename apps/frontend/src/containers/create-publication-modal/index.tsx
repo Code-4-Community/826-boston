@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { useQuery } from 'react-query';
 import './styles.css';
 import apiClient from '@api/apiClient';
+import FormField from '@components/FormField';
 import SearchableMultiSelect from '@components/SearchableMultiSelect';
 import { PROGRAM_OPTIONS } from '@containers/archived-publications/filter-modal/constants';
 import DatePickerField from '@containers/archived-publications/filter-modal/DatePickerField';
 import { Anthology, AnthologyPubLevel } from '../../types';
 import { PUBLICATION_LEVELS } from './constants';
-import Field from './Field';
 import CloseIcon from '../../assets/icons/close.svg';
 
 interface CreatePublicationModalProps {
@@ -109,16 +109,16 @@ export default function CreatePublicationModal({
         </div>
 
         <div className="modal__body">
-          <Field label="Title" required>
+          <FormField label="Title" required>
             <input
               className="input"
               placeholder="Enter title"
               value={form.title}
               onChange={(e) => set('title', e.target.value)}
             />
-          </Field>
+          </FormField>
 
-          <Field label="Program">
+          <FormField label="Program">
             <SearchableMultiSelect
               label="Program"
               options={programOptions}
@@ -126,10 +126,10 @@ export default function CreatePublicationModal({
               onChange={(values) => set('programs', values)}
               placeholder="Select a program"
             />
-          </Field>
+          </FormField>
 
           <div className="field-row">
-            <Field label="Publication Level" required>
+            <FormField label="Publication Level" required>
               <select
                 className="input input--select"
                 required
@@ -145,18 +145,18 @@ export default function CreatePublicationModal({
                   </option>
                 ))}
               </select>
-            </Field>
+            </FormField>
 
-            <Field label="Publication Date">
+            <FormField label="Publication Date">
               <DatePickerField
                 ariaLabel="Publication Date"
                 value={form.publicationDate}
                 onChange={(iso) => set('publicationDate', iso)}
               />
-            </Field>
+            </FormField>
           </div>
 
-          <Field label="Owner" required>
+          <FormField label="Owner" required>
             <SearchableMultiSelect
               label="Owner"
               options={ownerOptions}
@@ -171,7 +171,7 @@ export default function CreatePublicationModal({
                   : undefined
               }
             />
-          </Field>
+          </FormField>
 
           {error && (
             <p className="modal__error" role="alert">
