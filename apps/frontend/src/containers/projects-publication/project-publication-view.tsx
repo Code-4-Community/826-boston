@@ -207,6 +207,9 @@ const ProjectPublicationView: React.FC = () => {
               shopifyUrl={anthology.shopify_url || anthology.shopifyUrl}
               isbn={anthology.isbn}
               canEdit={permissions.canEditProduction}
+              releaseFormsOnFile={anthology.releaseFormsOnFile}
+              releaseFormsUrl={anthology.releaseFormsUrl}
+              onAnthologyChange={setAnthology}
             />
           </div>
         )}

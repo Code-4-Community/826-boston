@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsNumber,
@@ -95,4 +96,17 @@ export class UpdateAnthologyDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsEnum(AnthologyStatus)
   status?: AnthologyStatus;
+
+  @ApiPropertyOptional({ description: 'Whether release forms are on file' })
+  // Same reasoning as status: null would hit the NOT NULL column
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  releaseFormsOnFile?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Optional link to the release forms (null clears it)',
+  })
+  @IsOptional()
+  @IsString()
+  releaseFormsUrl?: string | null;
 }
