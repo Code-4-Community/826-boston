@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TasksView from './tasks-view';
@@ -349,5 +350,238 @@ describe('TasksView', () => {
   ])('%s: the + is shown only to an Owner or Manager', async (role, shown) => {
     await setup([makeTask({})], permissionsFor(role, false).canEditTasks);
     expect(screen.queryByLabelText('Add task') !== null).toBe(shown);
+  });
+});
+
+describe('TasksView sub-tasks', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockApi.getOmchaiByAnthology.mockResolvedValue([]);
+  });
+
+  const authorApproval = {
+    id: 1,
+    name: 'Author Approval',
+    status: TaskStatus.IN_PROGRESS,
+  };
+  const subTaskRefs = (sendFormsStatus = TaskStatus.NOT_STARTED) => [
+    { id: 2, name: 'Send forms', status: sendFormsStatus },
+    { id: 3, name: 'Collect forms', status: TaskStatus.COMPLETE },
+  ];
+  // A task with two sub-tasks, and one task that is not linked to any
+  const linkedTasks = (sendFormsStatus = TaskStatus.NOT_STARTED) => [
+    makeTask({
+      ...authorApproval,
+      subTasks: subTaskRefs(sendFormsStatus),
+    }),
+    makeTask({
+      id: 2,
+      name: 'Send forms',
+      status: sendFormsStatus,
+      parentTask: authorApproval,
+    }),
+    makeTask({
+      id: 3,
+      name: 'Collect forms',
+      status: TaskStatus.COMPLETE,
+      parentTask: authorApproval,
+    }),
+    makeTask({ id: 4, name: 'Unrelated' }),
+  ];
+  const nameInput = () =>
+    (screen.getByLabelText('Task name') as HTMLInputElement).value;
+  const rename = (value: string) => {
+    const title = screen.getByLabelText('Task name');
+    fireEvent.change(title, { target: { value } });
+    fireEvent.blur(title);
+  };
+  const flush = () => act(async () => undefined);
+
+  it('opens a sub-task from the Sub-tasks tab', async () => {
+    await setup(linkedTasks());
+
+    await openRow('Author Approval');
+    expect(nameInput()).toBe('Author Approval');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send forms' }));
+    });
+
+    expect(nameInput()).toBe('Send forms');
+  });
+
+  it('opens the task a sub-task belongs to from its Task row', async () => {
+    await setup(linkedTasks());
+
+    await openRow('Collect forms');
+    expect(nameInput()).toBe('Collect forms');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Author Approval' }));
+    });
+
+    expect(nameInput()).toBe('Author Approval');
+  });
+
+  it('starts a new task under the open task from Add Task +, and lists it as its sub-task', async () => {
+    const created = makeTask({
+      id: 5,
+      name: 'Chase authors',
+      parentTask: authorApproval,
+    });
+    mockApi.createTask.mockResolvedValue(created);
+    // What the server returns once the task exists: its task lists it
+    const reloaded = linkedTasks().map((t) =>
+      t.id === 1
+        ? {
+            ...t,
+            subTasks: [
+              ...t.subTasks,
+              { id: 5, name: 'Chase authors', status: TaskStatus.NOT_STARTED },
+            ],
+          }
+        : t,
+    );
+    mockApi.getTasks
+      .mockResolvedValueOnce(linkedTasks())
+      .mockResolvedValue([...reloaded, created]);
+    render(<TasksView anthologyId={5} canEdit />);
+    await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
+
+    await openRow('Author Approval');
+    await act(async () => {
+      fireEvent.click(screen.getByText('Add Task +'));
+    });
+
+    // A new, empty task whose Task row already names the one it is under
+    expect(nameInput()).toBe('');
+    expect(
+      within(screen.getByLabelText('Task details')).getByText(
+        'Author Approval',
+      ),
+    ).toBeTruthy();
+    fillRequired('Chase authors');
+
+    await waitFor(() =>
+      expect(mockApi.createTask).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({ parentTaskId: 1 }),
+      ),
+    );
+    // It opens, and the task it is under now lists it
+    await waitFor(() => expect(nameInput()).toBe('Chase authors'));
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Author Approval' }));
+    });
+    expect(
+      screen.getAllByRole('listitem').map((item) => item.textContent),
+    ).toEqual(['Send forms', 'Collect forms', 'Chase authors']);
+  });
+
+  it('shows the change on the other task after a linked task is saved', async () => {
+    mockApi.updateTask.mockResolvedValue(
+      makeTask({
+        id: 2,
+        name: 'Send forms',
+        status: TaskStatus.COMPLETE,
+        parentTask: authorApproval,
+      }),
+    );
+    // The server's view afterwards: the task it belongs to lists it as complete
+    mockApi.getTasks
+      .mockResolvedValueOnce(linkedTasks())
+      .mockResolvedValue(linkedTasks(TaskStatus.COMPLETE));
+    render(<TasksView anthologyId={5} canEdit />);
+    await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
+
+    await openRow('Send forms');
+    fireEvent.click(screen.getByRole('button', { name: 'Not Started' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
+    await waitFor(() => expect(mockApi.getTasks).toHaveBeenCalledTimes(2));
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Author Approval' }));
+    });
+
+    expect(
+      screen
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('img')?.getAttribute('src')),
+    ).toEqual([
+      expect.stringContaining('status-complete'),
+      expect.stringContaining('status-complete'),
+    ]);
+  });
+
+  it('does not reload the list when a task with no links is saved', async () => {
+    mockApi.updateTask.mockResolvedValue(
+      makeTask({ id: 4, name: 'Unrelated', status: TaskStatus.COMPLETE }),
+    );
+    await setup(linkedTasks(), true);
+
+    await openRow('Unrelated');
+    fireEvent.click(screen.getByRole('button', { name: 'Not Started' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
+    await waitFor(() =>
+      expect(screen.getByText('Unrelated').closest('tr')?.className).toContain(
+        'complete',
+      ),
+    );
+    await flush();
+
+    expect(mockApi.getTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows its sub-tasks as no longer belonging to a deleted task', async () => {
+    mockApi.deleteTask.mockResolvedValue(undefined);
+    const afterDelete = linkedTasks()
+      .filter((t) => t.id !== 1)
+      .map((t) => ({ ...t, parentTask: null }));
+    mockApi.getTasks
+      .mockResolvedValueOnce(linkedTasks())
+      .mockResolvedValue(afterDelete);
+    render(<TasksView anthologyId={5} canEdit />);
+    await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
+
+    await openRow('Author Approval');
+    fireEvent.click(screen.getByLabelText('Delete task'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(mockApi.getTasks).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(screen.queryByText('Author Approval')).toBeNull();
+
+    await openRow('Send forms');
+
+    expect(screen.getByText('Add a task.')).toBeTruthy();
+  });
+
+  it('keeps the latest reload when an earlier one finishes after it', async () => {
+    mockApi.updateTask.mockImplementation(
+      async (_anthologyId: number, taskId: number, body: object) => ({
+        ...linkedTasks().find((t) => t.id === taskId),
+        ...body,
+      }),
+    );
+    const named = (name: string) =>
+      linkedTasks().map((t) => (t.id === 2 ? { ...t, name } : t));
+    const first = deferred<Task[]>();
+    const second = deferred<Task[]>();
+    mockApi.getTasks
+      .mockResolvedValueOnce(linkedTasks())
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    render(<TasksView anthologyId={5} canEdit />);
+    await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
+
+    await openRow('Send forms');
+    rename('Send forms A');
+    await waitFor(() => expect(mockApi.getTasks).toHaveBeenCalledTimes(2));
+    rename('Send forms B');
+    await waitFor(() => expect(mockApi.getTasks).toHaveBeenCalledTimes(3));
+    // The later reload answers first, then the earlier one with older data
+    await act(async () => second.resolve(named('Send forms B')));
+    await act(async () => first.resolve(named('Send forms A')));
+
+    expect(screen.getByText('Send forms B', { selector: 'span' })).toBeTruthy();
+    expect(screen.queryByText('Send forms A', { selector: 'span' })).toBeNull();
   });
 });
