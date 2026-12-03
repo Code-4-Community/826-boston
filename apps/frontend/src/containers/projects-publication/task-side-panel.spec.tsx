@@ -49,6 +49,8 @@ const task: Task = {
       fileUrl: 'https://files.example.com/planning.pdf',
     },
   ],
+  parentTask: null,
+  subTasks: [],
 };
 
 const member = (
