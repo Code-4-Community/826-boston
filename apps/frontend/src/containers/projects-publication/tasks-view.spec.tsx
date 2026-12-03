@@ -36,6 +36,8 @@ const makeTask = (overrides: Partial<Task>): Task => ({
   dueBy: '2999-01-01',
   personInCharge: { id: 1, firstName: 'Miranda', lastName: 'Burel' },
   attachments: [],
+  parentTask: null,
+  subTasks: [],
   ...overrides,
 });
 
