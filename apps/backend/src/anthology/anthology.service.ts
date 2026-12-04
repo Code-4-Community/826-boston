@@ -117,7 +117,8 @@ export class AnthologyService {
       }
       const anthology = await transactionRepo.save(newAnthology);
 
-      await this.omchaiService.createMany(
+      // No role check: creating a publication is Admin-only at the controller
+      await this.omchaiService.createManyUnchecked(
         ownerIds.map((ownerId) => ({
           anthologyId: anthology.id,
           userId: ownerId,

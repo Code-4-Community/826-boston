@@ -82,7 +82,7 @@ describe('AnthologyService', () => {
   };
 
   const mockOmchaiService = {
-    createMany: jest.fn(),
+    createManyUnchecked: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -132,7 +132,7 @@ describe('AnthologyService', () => {
         programs: ['Tutoring'],
         publishedDate: new Date('2026-06-01'),
       });
-      expect(mockOmchaiService.createMany).toHaveBeenCalledWith(
+      expect(mockOmchaiService.createManyUnchecked).toHaveBeenCalledWith(
         [3, 7].map((userId) => ({
           anthologyId: anthology.id,
           userId,
@@ -159,7 +159,7 @@ describe('AnthologyService', () => {
       mockTransactionManager.findBy.mockResolvedValue([{ id: 3 }]);
       mockTransactionRepo.create.mockReturnValue(anthology);
       mockTransactionRepo.save.mockResolvedValue(anthology);
-      mockOmchaiService.createMany.mockRejectedValueOnce(
+      mockOmchaiService.createManyUnchecked.mockRejectedValueOnce(
         new Error('assigning the owner failed'),
       );
 
