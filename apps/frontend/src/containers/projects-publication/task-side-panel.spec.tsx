@@ -158,6 +158,28 @@ describe('TaskSidePanel', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('closes when the page outside it is clicked', async () => {
+    const { onClose } = await setup();
+    fireEvent.mouseDown(document.body);
+    fireEvent.click(document.body);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open when something inside it is clicked', async () => {
+    const { onClose } = await setup();
+    const panel = screen.getByLabelText('Task details');
+    fireEvent.mouseDown(panel);
+    fireEvent.click(panel);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('stays open when a press that began inside it ends outside', async () => {
+    const { onClose } = await setup();
+    fireEvent.mouseDown(screen.getByLabelText('Task details'));
+    fireEvent.click(document.body);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('saves an edited field when it loses focus, with no Save button', async () => {
     const { onSaved } = await setup();
 
