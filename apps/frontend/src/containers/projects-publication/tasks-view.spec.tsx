@@ -392,4 +392,84 @@ describe('TasksView', () => {
     expect(screen.getByRole('button', { name: 'First' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Second' })).toBeTruthy();
   });
+
+  it('opens the side panel when a task is clicked on the timeline', async () => {
+    await setup([
+      makeTask({
+        id: 1,
+        name: 'First',
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+      makeTask({
+        id: 2,
+        name: 'Second',
+        timeFrame: '2026-10-06',
+        dueBy: '2026-10-12',
+      }),
+    ]);
+    fireEvent.click(screen.getByLabelText('Timeline view'));
+    expect(screen.queryByLabelText('Task details')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Second' }));
+    });
+
+    expect(screen.getByLabelText('Task details')).toBeTruthy();
+    expect((screen.getByLabelText('Task name') as HTMLInputElement).value).toBe(
+      'Second',
+    );
+
+    fireEvent.click(screen.getByLabelText('Close task details'));
+    expect(screen.queryByLabelText('Task details')).toBeNull();
+  });
+
+  it('closes the side panel when the page outside it is clicked', async () => {
+    await setup([makeTask({ name: 'First' })]);
+    await openRow('First');
+    expect(screen.getByLabelText('Task details')).toBeTruthy();
+
+    const outside = screen.getByText('Filters');
+    await act(async () => {
+      fireEvent.mouseDown(outside);
+      fireEvent.click(outside);
+    });
+
+    expect(screen.queryByLabelText('Task details')).toBeNull();
+  });
+
+  it('switches the side panel to another task clicked on the timeline', async () => {
+    await setup([
+      makeTask({
+        id: 1,
+        name: 'First',
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+      makeTask({
+        id: 2,
+        name: 'Second',
+        timeFrame: '2026-10-06',
+        dueBy: '2026-10-12',
+      }),
+    ]);
+    fireEvent.click(screen.getByLabelText('Timeline view'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'First' }));
+    });
+    expect((screen.getByLabelText('Task name') as HTMLInputElement).value).toBe(
+      'First',
+    );
+
+    const second = screen.getByRole('button', { name: 'Second' });
+    await act(async () => {
+      fireEvent.mouseDown(second);
+      fireEvent.click(second);
+    });
+
+    // Closed by the outside click, then opened by the bar's own click
+    expect((screen.getByLabelText('Task name') as HTMLInputElement).value).toBe(
+      'Second',
+    );
+  });
 });

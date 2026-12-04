@@ -130,7 +130,10 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
       )}
 
       {view === 'timeline' ? (
-        <TasksTimeline tasks={sortedTasks} />
+        <TasksTimeline
+          tasks={sortedTasks}
+          onTaskClick={(task) => open({ taskId: task.id })}
+        />
       ) : (
         <table className="document-tracker-table tasks-table">
           <thead>

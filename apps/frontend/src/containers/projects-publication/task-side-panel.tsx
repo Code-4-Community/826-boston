@@ -460,6 +460,31 @@ const TaskSidePanel: React.FC<Props> = ({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+
+  // Clicking outside the panel closes it. Both listeners run in the capture
+  // phase: the click is judged before anything can change the page, and when it
+  // lands on another task the panel closes first and that task's own click then
+  // opens it. A press that started inside (selecting text in a field and
+  // letting go outside the panel) doesn't count.
+  useEffect(() => {
+    let pressedInside = false;
+    const isInside = (e: Event) =>
+      !!panelRef.current?.contains(e.target as Node);
+    const onMouseDown = (e: MouseEvent) => {
+      pressedInside = isInside(e);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!pressedInside && !isInside(e)) onClose();
+      pressedInside = false;
+    };
+    document.addEventListener('mousedown', onMouseDown, true);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown, true);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [onClose]);
 
   const values = task ? valuesOf(task) : draft;
   const editable = canEdit && !creating;
@@ -626,7 +651,7 @@ const TaskSidePanel: React.FC<Props> = ({
     : STATUSES.filter((s) => s.value === values.status);
 
   return (
-    <aside className="task-panel" aria-label="Task details">
+    <aside className="task-panel" aria-label="Task details" ref={panelRef}>
       <div className="task-panel__top">
         <button
           type="button"
