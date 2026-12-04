@@ -52,6 +52,16 @@ export class Task {
   @JoinColumn({ name: 'anthology_id' })
   anthology: Relation<Anthology>;
 
+  @ManyToOne(() => Task, (task) => task.subTasks, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'parent_task_id' })
+  parentTask?: Relation<Task> | null;
+
+  @OneToMany(() => Task, (task) => task.parentTask)
+  subTasks: Relation<Task[]>;
+
   @OneToMany(() => TaskAttachment, (attachment) => attachment.task)
   attachments: Relation<TaskAttachment[]>;
 

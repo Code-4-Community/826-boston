@@ -9,7 +9,7 @@ import { Repository } from 'typeorm';
 import { Anthology } from 'src/anthology/anthology.entity';
 import { SortOrder, UploadedFileType } from 'src/shared/types';
 import { AreaOfWork, TaskStatus } from './types';
-import { TaskResponseDto } from './dtos/task-response.dto';
+import { TaskResponseDto, TaskSummaryDto } from './dtos/task-response.dto';
 import { CreateTaskDto } from './dtos/create-task.dto';
 import { User } from 'src/users/user.entity';
 import { Omchai } from 'src/omchai/omchai.entity';
@@ -55,7 +55,7 @@ export class TaskService {
         areaOfWork,
         personInCharge: { id: personInChargeId },
       },
-      relations: ['personInCharge', 'attachments'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subTasks'],
       order: { dueBy: sort },
     });
 
@@ -83,10 +83,18 @@ export class TaskService {
       );
     }
 
+    const { parentTaskId, ...fields } = createTaskDto;
+    // A new task has no id yet, so it can't be part of a cycle.
+    const parentTask =
+      parentTaskId != null
+        ? await this.resolveParentTask(anthologyId, parentTaskId)
+        : undefined;
+
     const task = this.taskRepository.create({
-      ...createTaskDto,
+      ...fields,
       anthology,
       personInCharge,
+      parentTask,
     });
     return this.toResponseDto(await this.taskRepository.save(task));
   }
@@ -98,7 +106,7 @@ export class TaskService {
   ): Promise<TaskResponseDto> {
     const task = await this.taskRepository.findOne({
       where: { id: taskId, anthology: { id: anthologyId } },
-      relations: ['personInCharge', 'attachments'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subTasks'],
     });
     if (!task) {
       throw new NotFoundException(
@@ -106,7 +114,7 @@ export class TaskService {
       );
     }
 
-    const { personInChargeId, ...fields } = updateTaskDto;
+    const { personInChargeId, parentTaskId, ...fields } = updateTaskDto;
     if (personInChargeId === null) {
       task.personInCharge = null;
     } else if (
@@ -118,6 +126,17 @@ export class TaskService {
       task.personInCharge = await this.findPersonInCharge(
         anthologyId,
         personInChargeId,
+      );
+    }
+
+    // null removes the link, a number moves the task, undefined leaves it alone
+    if (parentTaskId === null) {
+      task.parentTask = null;
+    } else if (parentTaskId !== undefined) {
+      task.parentTask = await this.resolveParentTask(
+        anthologyId,
+        parentTaskId,
+        taskId,
       );
     }
 
@@ -150,7 +169,7 @@ export class TaskService {
   ): Promise<TaskResponseDto> {
     const task = await this.taskRepository.findOne({
       where: { id: taskId, anthology: { id: anthologyId } },
-      relations: ['personInCharge', 'attachments'],
+      relations: ['personInCharge', 'attachments', 'parentTask', 'subTasks'],
     });
     if (!task) {
       throw new NotFoundException(
@@ -196,6 +215,63 @@ export class TaskService {
     }
 
     await this.taskAttachmentRepository.remove(taskAttachment);
+  }
+
+  /**
+   * Loads the task a sub-task is being put under and checks it is allowed:
+   * it must exist, be in the same publication, and (when `taskId` is given,
+   * i.e. on update) not make the task its own ancestor.
+   */
+  private async resolveParentTask(
+    anthologyId: number,
+    parentTaskId: number,
+    taskId?: number,
+  ): Promise<Task> {
+    const parent = await this.taskRepository.findOne({
+      where: { id: parentTaskId },
+      relations: ['anthology', 'parentTask'],
+    });
+    if (!parent) {
+      throw new BadRequestException(`Task with ID ${parentTaskId} not found`);
+    }
+    if (parent.anthology.id !== anthologyId) {
+      throw new BadRequestException(
+        'A sub-task must be in the same publication as its task',
+      );
+    }
+
+    if (taskId !== undefined) {
+      await this.assertNotAncestor(taskId, parent);
+    }
+    return parent;
+  }
+
+  /**
+   * Walks up from the proposed parent to the root and fails if it meets
+   * `taskId`, which would make the task its own sub-task, directly or further
+   * down. Each hop is one query, but task trees are shallow.
+   */
+  private async assertNotAncestor(taskId: number, parent: Task): Promise<void> {
+    const visited = new Set<number>();
+    let current: Task | null = parent;
+
+    while (current) {
+      if (current.id === taskId) {
+        throw new BadRequestException(
+          'A task cannot be its own sub-task, directly or further down',
+        );
+      }
+      // Stop if the data already contains a cycle, rather than loop forever
+      if (visited.has(current.id) || !current.parentTask) {
+        return;
+      }
+      visited.add(current.id);
+
+      current = await this.taskRepository.findOne({
+        where: { id: current.parentTask.id },
+        relations: ['parentTask'],
+      });
+    }
   }
 
   /** The user must exist and hold an OMCHAI role on this anthology. */
@@ -248,6 +324,15 @@ export class TaskService {
         fileName: a.fileName,
         fileUrl: a.fileUrl,
       })),
+      parentTask: t.parentTask ? this.toSummaryDto(t.parentTask) : null,
+      // Sorted by id so the order doesn't depend on how the database joins
+      subTasks: (t.subTasks ?? [])
+        .map((s) => this.toSummaryDto(s))
+        .sort((a, b) => a.id - b.id),
     };
+  }
+
+  private toSummaryDto(t: Task): TaskSummaryDto {
+    return { id: t.id, name: t.name, status: t.status };
   }
 }

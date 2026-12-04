@@ -54,6 +54,8 @@ describe('TaskController', () => {
       updatedAt: new Date('2026-10-01'),
       personInCharge: { id: 1, firstName: 'John', lastName: 'Doe' },
       attachments: [],
+      parentTask: null,
+      subTasks: [],
     };
 
     it('should return tasks by anthology id', async () => {
@@ -86,6 +88,8 @@ describe('TaskController', () => {
       updatedAt: new Date('2026-10-01'),
       personInCharge: null,
       attachments: [],
+      parentTask: null,
+      subTasks: [],
     };
 
     it('should create a task for the anthology', async () => {
@@ -108,6 +112,8 @@ describe('TaskController', () => {
       updatedAt: new Date('2026-10-01'),
       personInCharge: null,
       attachments: [],
+      parentTask: null,
+      subTasks: [],
     };
 
     it('should update a task in the anthology', async () => {
@@ -154,6 +160,8 @@ describe('TaskController', () => {
           fileUrl: 'https://s3.example.com/first-draft.pdf',
         },
       ],
+      parentTask: null,
+      subTasks: [],
     };
 
     it('should upload an attachment to a task in the anthology', async () => {

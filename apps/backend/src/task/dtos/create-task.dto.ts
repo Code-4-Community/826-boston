@@ -42,6 +42,15 @@ export class CreateTaskDto {
   @IsInt()
   personInChargeId?: number;
 
+  @ApiPropertyOptional({
+    description:
+      'Task this task is a sub-task of. Must be in the same publication. Send null on update to remove the link.',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  parentTaskId?: number | null;
+
   @ApiProperty({
     description:
       'Start of the week the task happens in. Displayed as "Week of MM/DD".',
