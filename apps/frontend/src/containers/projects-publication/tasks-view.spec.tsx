@@ -60,6 +60,24 @@ const openNew = () =>
     fireEvent.click(screen.getByLabelText('Add task'));
   });
 
+// Drags a task's card from where it is and drops it on a board column
+async function dragToColumn(card: RegExp, column: string, taskId: number) {
+  const data = {
+    getData: () => String(taskId),
+    setData: vi.fn(),
+    effectAllowed: 'none',
+    dropEffect: 'none',
+  };
+  const target = screen.getByLabelText(column);
+  fireEvent.dragStart(screen.getByRole('button', { name: card }), {
+    dataTransfer: data,
+  });
+  fireEvent.dragOver(target, { dataTransfer: data });
+  await act(async () => {
+    fireEvent.drop(target, { dataTransfer: data });
+  });
+}
+
 // Fills in a new task's three required fields, which starts creating it
 function fillRequired(name: string) {
   const title = screen.getByLabelText('Task name');
@@ -351,20 +369,7 @@ describe('TasksView', () => {
     await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
-    const card = screen.getByRole('button', { name: /Draft Check-Point/ });
-    const complete = screen.getByLabelText('Complete');
-    const data = {
-      getData: () => '1',
-      setData: vi.fn(),
-      effectAllowed: 'none',
-      dropEffect: 'none',
-    };
-
-    fireEvent.dragStart(card, { dataTransfer: data });
-    fireEvent.dragOver(complete, { dataTransfer: data });
-    await act(async () => {
-      fireEvent.drop(complete, { dataTransfer: data });
-    });
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
 
     await waitFor(() =>
       expect(mockApi.updateTask).toHaveBeenCalledWith(5, 1, {
@@ -372,9 +377,9 @@ describe('TasksView', () => {
       }),
     );
     expect(
-      complete.contains(
-        screen.getByRole('button', { name: /Draft Check-Point/ }),
-      ),
+      screen
+        .getByLabelText('Complete')
+        .contains(screen.getByRole('button', { name: /Draft Check-Point/ })),
     ).toBe(true);
   });
 
@@ -404,23 +409,121 @@ describe('TasksView', () => {
       true,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
-    const data = {
-      getData: () => '1',
-      setData: vi.fn(),
-      effectAllowed: 'none',
-      dropEffect: 'none',
-    };
 
-    fireEvent.dragStart(
-      screen.getByRole('button', { name: /Draft Check-Point/ }),
-      { dataTransfer: data },
-    );
-    await act(async () => {
-      fireEvent.drop(screen.getByLabelText('Complete'), { dataTransfer: data });
-    });
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
     await openRow('Drafts reviewed');
 
     expect(screen.getByLabelText('Task details')).toBeTruthy();
+  });
+
+  it('fetches the list again when a task that has sub-tasks or a parent is moved', async () => {
+    const parent = makeTask({
+      id: 1,
+      name: 'Plan the book',
+      subTasks: [
+        { id: 2, name: 'Draft the cover', status: TaskStatus.NOT_STARTED },
+      ],
+    });
+    const child = makeTask({
+      id: 2,
+      name: 'Draft the cover',
+      parentTask: {
+        id: 1,
+        name: 'Plan the book',
+        status: TaskStatus.NOT_STARTED,
+      },
+    });
+    mockApi.updateTask.mockResolvedValue({
+      ...child,
+      status: TaskStatus.COMPLETE,
+    });
+    await setup([parent, child], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+    expect(mockApi.getTasks).toHaveBeenCalledTimes(1);
+
+    await dragToColumn(/Draft the cover/, 'Complete', 2);
+
+    // The parent keeps a copy of this status, which is now out of date
+    await waitFor(() => expect(mockApi.getTasks).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not fetch the list again when a task with no links is moved', async () => {
+    mockApi.updateTask.mockResolvedValue(
+      makeTask({
+        id: 1,
+        name: 'Draft Check-Point',
+        status: TaskStatus.COMPLETE,
+      }),
+    );
+    await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
+
+    await waitFor(() => expect(mockApi.updateTask).toHaveBeenCalled());
+    expect(mockApi.getTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a new task in the status of the column whose + was clicked', async () => {
+    mockApi.createTask.mockResolvedValue(
+      makeTask({
+        id: 9,
+        name: 'Cover design',
+        status: TaskStatus.IN_PROGRESS,
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+    );
+    await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Add task to In Progress'));
+    });
+    expect(
+      within(screen.getByLabelText('Task details')).getByRole('button', {
+        name: 'In Progress',
+      }),
+    ).toBeTruthy();
+    fillRequired('Cover design');
+
+    await waitFor(() =>
+      expect(mockApi.createTask).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({
+          name: 'Cover design',
+          status: TaskStatus.IN_PROGRESS,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen
+          .getByLabelText('In Progress')
+          .contains(screen.getByRole('button', { name: /Cover design/ })),
+      ).toBe(true),
+    );
+  });
+
+  it('switches between the list, the board and the timeline', async () => {
+    await setup([
+      makeTask({
+        name: 'Draft review',
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+    ]);
+
+    fireEvent.click(screen.getByLabelText('Board view'));
+    expect(screen.getByLabelText('Task board')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Timeline view'));
+    expect(screen.queryByLabelText('Task board')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Draft review' })).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('List view'));
+    expect(screen.getByRole('table')).toBeTruthy();
   });
 
   describe('sort and filter', () => {
@@ -520,6 +623,36 @@ describe('TasksView', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(rowNames()).toEqual(['Plan', 'Ship', 'Code']);
     });
+
+    it('applies to the board and the timeline as well as the list', async () => {
+      await setup([
+        makeTask({
+          id: 1,
+          name: 'Plan',
+          timeFrame: '2026-10-05',
+          dueBy: '2026-10-10',
+        }),
+        makeTask({
+          id: 2,
+          name: 'Code',
+          status: TaskStatus.COMPLETE,
+          timeFrame: '2026-10-06',
+          dueBy: '2026-10-12',
+        }),
+      ]);
+
+      openFilters();
+      pick('Status', 'Complete');
+      save();
+
+      fireEvent.click(screen.getByLabelText('Board view'));
+      expect(screen.queryByRole('button', { name: /^Plan\b/ })).toBeNull();
+      expect(screen.getByRole('button', { name: /^Code\b/ })).toBeTruthy();
+
+      fireEvent.click(screen.getByLabelText('Timeline view'));
+      expect(screen.queryByRole('button', { name: 'Plan' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Code' })).toBeTruthy();
+    });
   });
 
   it('rolls a dragged task back if the status update fails', async () => {
@@ -527,19 +660,8 @@ describe('TasksView', () => {
     await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
-    const card = screen.getByRole('button', { name: /Draft Check-Point/ });
-    const complete = screen.getByLabelText('Complete');
-    const data = {
-      getData: () => '1',
-      setData: vi.fn(),
-      effectAllowed: 'none',
-      dropEffect: 'none',
-    };
 
-    fireEvent.dragStart(card, { dataTransfer: data });
-    await act(async () => {
-      fireEvent.drop(complete, { dataTransfer: data });
-    });
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
 
     expect((await screen.findByRole('alert')).textContent).toContain(
       "Couldn't move the task",
