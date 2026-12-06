@@ -11,6 +11,18 @@
   justify-content: space-between;
 }
 
+/* The Tasks tab's Filters button is smaller than the Documents tab's */
+.tasks-toolbar .documents-filter-btn {
+  height: 36px;
+  padding: 0 12px;
+  gap: 4px;
+  border-color: var(--neutral-500);
+  color: var(--neutral-500);
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .tasks-view-toggle {
   display: flex;
   align-items: center;
@@ -178,4 +190,184 @@
   border-color: #858585;
   background: none;
   color: #858585;
+}
+
+.tasks-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  /* The columns run 12px past the content on each side and start 37px below
+     the toolbar (16px of that is the tab's own gap) */
+  margin: 21px -12px 0;
+}
+
+.tasks-board-column {
+  min-width: 0;
+  min-height: max(210px, calc((100vh - 220px) / 2));
+  padding: 16px 16px 24px;
+  border-radius: 12px;
+}
+
+.tasks-board-column--drop-target {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px var(--accent-500);
+}
+
+.tasks-board-column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  margin-bottom: 10px;
+  padding: 0;
+}
+
+.tasks-board-column-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.tasks-board-column-title img {
+  width: 20px;
+  height: 20px;
+}
+
+.tasks-board-column-title--not-started {
+  color: #858585;
+}
+
+.tasks-board-column-title--in-progress {
+  color: #aa5e00;
+}
+
+.tasks-board-column-title--complete {
+  color: #00996b;
+}
+
+.tasks-board-add {
+  display: flex;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.tasks-board-add img {
+  width: 20px;
+  height: 20px;
+}
+
+.tasks-board-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: max(190px, calc((100vh - 260px) / 2));
+}
+
+.tasks-board-card {
+  width: 100%;
+  min-height: 83px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid var(--neutral-300);
+  border-radius: 6px;
+  background: var(--neutral-100);
+  color: var(--neutral-600);
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tasks-board-card:hover {
+  border-color: #b5b5b5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.tasks-board-card[draggable='true'] {
+  cursor: grab;
+}
+
+.tasks-board-card--dragging {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+
+.tasks-board-column:has(.tasks-board-card--dragging) {
+  opacity: 1;
+}
+
+.tasks-board-card--overdue {
+  border: 1.5px solid var(--error-red);
+}
+
+.tasks-board-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The paperclip sits in its own column to the right of the whole card */
+.tasks-board-clip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0;
+}
+
+.tasks-board-card-name {
+  padding: 0 4px;
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 19px;
+  color: var(--neutral-600);
+}
+
+.tasks-board-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tasks-board-card-footer .tasks-person {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.tasks-board-card-footer .tasks-avatar {
+  width: 21px;
+  height: 21px;
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.tasks-board-card-footer .tasks-badge {
+  padding: 4px 16px 6px;
+  font-size: 12px;
+  line-height: 14px;
+}
+
+/* Figma draws this modal 587px wide, narrower than the shared results modal */
+.filter-modal.filter-modal--tasks {
+  max-width: 587px;
+}
+
+.filter-modal--tasks .filter-select-label {
+  font-weight: 600;
 }

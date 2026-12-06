@@ -60,6 +60,24 @@ const openNew = () =>
     fireEvent.click(screen.getByLabelText('Add task'));
   });
 
+// Drags a task's card from where it is and drops it on a board column
+async function dragToColumn(card: RegExp, column: string, taskId: number) {
+  const data = {
+    getData: () => String(taskId),
+    setData: vi.fn(),
+    effectAllowed: 'none',
+    dropEffect: 'none',
+  };
+  const target = screen.getByLabelText(column);
+  fireEvent.dragStart(screen.getByRole('button', { name: card }), {
+    dataTransfer: data,
+  });
+  fireEvent.dragOver(target, { dataTransfer: data });
+  await act(async () => {
+    fireEvent.drop(target, { dataTransfer: data });
+  });
+}
+
 // Fills in a new task's three required fields, which starts creating it
 function fillRequired(name: string) {
   const title = screen.getByLabelText('Task name');
@@ -338,6 +356,321 @@ describe('TasksView', () => {
       ).toBe('');
       expect(screen.getByText(/Still needed to create this task/)).toBeTruthy();
     });
+  });
+
+  it('drags a task between board columns and updates it without a refresh', async () => {
+    mockApi.updateTask.mockResolvedValue(
+      makeTask({
+        id: 1,
+        name: 'Draft Check-Point',
+        status: TaskStatus.COMPLETE,
+      }),
+    );
+    await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
+
+    await waitFor(() =>
+      expect(mockApi.updateTask).toHaveBeenCalledWith(5, 1, {
+        status: TaskStatus.COMPLETE,
+      }),
+    );
+    expect(
+      screen
+        .getByLabelText('Complete')
+        .contains(screen.getByRole('button', { name: /Draft Check-Point/ })),
+    ).toBe(true);
+  });
+
+  it('only makes board cards draggable for users with edit rights', async () => {
+    await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], false);
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+    expect(
+      screen
+        .getByRole('button', { name: /Draft Check-Point/ })
+        .getAttribute('draggable'),
+    ).toBe('false');
+  });
+
+  it('still opens a task after another one was dragged to a different column', async () => {
+    mockApi.updateTask.mockResolvedValue(
+      makeTask({
+        id: 1,
+        name: 'Draft Check-Point',
+        status: TaskStatus.COMPLETE,
+      }),
+    );
+    await setup(
+      [
+        makeTask({ id: 1, name: 'Draft Check-Point' }),
+        makeTask({ id: 2, name: 'Drafts reviewed' }),
+      ],
+      true,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
+    await openRow('Drafts reviewed');
+
+    expect(screen.getByLabelText('Task details')).toBeTruthy();
+  });
+
+  it('fetches the list again when a task that has sub-tasks or a parent is moved', async () => {
+    const parent = makeTask({
+      id: 1,
+      name: 'Plan the book',
+      subTasks: [
+        { id: 2, name: 'Draft the cover', status: TaskStatus.NOT_STARTED },
+      ],
+    });
+    const child = makeTask({
+      id: 2,
+      name: 'Draft the cover',
+      parentTask: {
+        id: 1,
+        name: 'Plan the book',
+        status: TaskStatus.NOT_STARTED,
+      },
+    });
+    mockApi.updateTask.mockResolvedValue({
+      ...child,
+      status: TaskStatus.COMPLETE,
+    });
+    await setup([parent, child], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+    expect(mockApi.getTasks).toHaveBeenCalledTimes(1);
+
+    await dragToColumn(/Draft the cover/, 'Complete', 2);
+
+    // The parent keeps a copy of this status, which is now out of date
+    await waitFor(() => expect(mockApi.getTasks).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not fetch the list again when a task with no links is moved', async () => {
+    mockApi.updateTask.mockResolvedValue(
+      makeTask({
+        id: 1,
+        name: 'Draft Check-Point',
+        status: TaskStatus.COMPLETE,
+      }),
+    );
+    await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
+
+    await waitFor(() => expect(mockApi.updateTask).toHaveBeenCalled());
+    expect(mockApi.getTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a new task in the status of the column whose + was clicked', async () => {
+    mockApi.createTask.mockResolvedValue(
+      makeTask({
+        id: 9,
+        name: 'Cover design',
+        status: TaskStatus.IN_PROGRESS,
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+    );
+    await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Add task to In Progress'));
+    });
+    expect(
+      within(screen.getByLabelText('Task details')).getByRole('button', {
+        name: 'In Progress',
+      }),
+    ).toBeTruthy();
+    fillRequired('Cover design');
+
+    await waitFor(() =>
+      expect(mockApi.createTask).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({
+          name: 'Cover design',
+          status: TaskStatus.IN_PROGRESS,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen
+          .getByLabelText('In Progress')
+          .contains(screen.getByRole('button', { name: /Cover design/ })),
+      ).toBe(true),
+    );
+  });
+
+  it('switches between the list, the board and the timeline', async () => {
+    await setup([
+      makeTask({
+        name: 'Draft review',
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+      }),
+    ]);
+
+    fireEvent.click(screen.getByLabelText('Board view'));
+    expect(screen.getByLabelText('Task board')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Timeline view'));
+    expect(screen.queryByLabelText('Task board')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Draft review' })).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('List view'));
+    expect(screen.getByRole('table')).toBeTruthy();
+  });
+
+  describe('sort and filter', () => {
+    const openFilters = () => fireEvent.click(screen.getByText('Filters'));
+    // The lists are searchable; focusing the box opens its options
+    const pick = (label: string, option: string) => {
+      fireEvent.focus(screen.getByLabelText(label));
+      fireEvent.click(screen.getByRole('button', { name: option }));
+    };
+    const save = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Save and Apply' }));
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.querySelector('td')?.textContent);
+    const bob = { id: 2, firstName: 'Bob', lastName: 'Smith' };
+    const tasks = () => [
+      makeTask({ id: 1, name: 'Plan', areaOfWork: AreaOfWork.PLANNING }),
+      makeTask({
+        id: 2,
+        name: 'Code',
+        areaOfWork: AreaOfWork.PROGRAMMING,
+        status: TaskStatus.COMPLETE,
+      }),
+      makeTask({
+        id: 3,
+        name: 'Ship',
+        areaOfWork: AreaOfWork.PRODUCTION,
+        personInCharge: bob,
+      }),
+    ];
+
+    it('filters by status, area of work and person, once saved', async () => {
+      await setup(tasks());
+
+      openFilters();
+      pick('Status', 'Complete');
+      expect(rowNames()).toEqual(['Plan', 'Ship', 'Code']);
+      save();
+      expect(rowNames()).toEqual(['Code']);
+
+      openFilters();
+      pick('Area of Work', 'Planning');
+      save();
+      expect(rowNames()).toEqual(['No tasks yet.']);
+
+      openFilters();
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      pick('Person in Charge', 'Bob Smith');
+      save();
+      expect(rowNames()).toEqual(['Ship']);
+    });
+
+    it('only offers people who have a task', async () => {
+      await setup(tasks());
+
+      openFilters();
+      fireEvent.focus(screen.getByLabelText('Person in Charge'));
+
+      expect(
+        [...document.querySelectorAll('.filter-select-option')].map((option) =>
+          option.textContent?.trim(),
+        ),
+      ).toEqual(['Miranda Burel', 'Bob Smith']);
+    });
+
+    it('sorts by name and shows the sort that is applied', async () => {
+      await setup(tasks());
+
+      openFilters();
+      const dueFirst = screen.getByRole('button', {
+        name: 'By Due Date (Earliest First)',
+      });
+      expect(dueFirst.getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'By Task Name (Z-A)' }),
+      );
+      save();
+      expect(rowNames()).toEqual(['Ship', 'Plan', 'Code']);
+
+      openFilters();
+      expect(
+        screen
+          .getByRole('button', { name: 'By Task Name (Z-A)' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    });
+
+    it('keeps the list as it was when the modal is closed without saving', async () => {
+      await setup(tasks());
+
+      openFilters();
+      pick('Status', 'Complete');
+      fireEvent.click(screen.getByLabelText('Close filter modal'));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(rowNames()).toEqual(['Plan', 'Ship', 'Code']);
+    });
+
+    it('applies to the board and the timeline as well as the list', async () => {
+      await setup([
+        makeTask({
+          id: 1,
+          name: 'Plan',
+          timeFrame: '2026-10-05',
+          dueBy: '2026-10-10',
+        }),
+        makeTask({
+          id: 2,
+          name: 'Code',
+          status: TaskStatus.COMPLETE,
+          timeFrame: '2026-10-06',
+          dueBy: '2026-10-12',
+        }),
+      ]);
+
+      openFilters();
+      pick('Status', 'Complete');
+      save();
+
+      fireEvent.click(screen.getByLabelText('Board view'));
+      expect(screen.queryByRole('button', { name: /^Plan\b/ })).toBeNull();
+      expect(screen.getByRole('button', { name: /^Code\b/ })).toBeTruthy();
+
+      fireEvent.click(screen.getByLabelText('Timeline view'));
+      expect(screen.queryByRole('button', { name: 'Plan' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Code' })).toBeTruthy();
+    });
+  });
+
+  it('rolls a dragged task back if the status update fails', async () => {
+    mockApi.updateTask.mockRejectedValue(serverError('Update failed'));
+    await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+
+    await dragToColumn(/Draft Check-Point/, 'Complete', 1);
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      "Couldn't move the task",
+    );
+    expect(
+      screen
+        .getByLabelText('Not Started')
+        .contains(screen.getByRole('button', { name: /Draft Check-Point/ })),
+    ).toBe(true);
   });
 
   it.each([

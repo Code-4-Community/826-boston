@@ -22,9 +22,7 @@ import PanelCollapseIcon from '../../assets/icons/panel-collapse.svg';
 import TrashIcon from '../../assets/icons/trash.svg';
 import TrashActiveIcon from '../../assets/icons/trash-active.svg';
 import AttachmentIcon from '../../assets/icons/attachment.svg';
-import StatusNotStartedIcon from '../../assets/icons/status-not-started.svg';
-import StatusInProgressIcon from '../../assets/icons/status-in-progress.svg';
-import StatusCompleteIcon from '../../assets/icons/status-complete.svg';
+import { STATUSES } from './task-statuses';
 import './task-side-panel.css';
 
 type Person = NonNullable<Task['personInCharge']>;
@@ -55,27 +53,6 @@ const EMPTY: Values = {
   timeFrame: '',
   dueBy: '',
 };
-
-const STATUSES = [
-  {
-    value: TaskStatus.NOT_STARTED,
-    label: 'Not Started',
-    icon: StatusNotStartedIcon,
-    modifier: 'not-started',
-  },
-  {
-    value: TaskStatus.IN_PROGRESS,
-    label: 'In Progress',
-    icon: StatusInProgressIcon,
-    modifier: 'in-progress',
-  },
-  {
-    value: TaskStatus.COMPLETE,
-    label: 'Complete',
-    icon: StatusCompleteIcon,
-    modifier: 'complete',
-  },
-];
 
 function valuesOf(task: Task): Values {
   return {
@@ -456,6 +433,7 @@ interface Props {
   anthologyId: number;
   // null while a new task is being filled in
   task: Task | null;
+  initialStatus?: TaskStatus;
   // Owner, Manager and admins; everyone else sees the task read-only
   canEdit: boolean;
   // Every task on this publication, to choose the one this task belongs to and
@@ -481,6 +459,7 @@ interface Props {
 const TaskSidePanel: React.FC<Props> = ({
   anthologyId,
   task,
+  initialStatus = TaskStatus.NOT_STARTED,
   canEdit,
   tasks,
   initialParent = null,
@@ -495,6 +474,7 @@ const TaskSidePanel: React.FC<Props> = ({
   const [draft, setDraft] = useState<Values>({
     ...EMPTY,
     parent: initialParent,
+    status: task?.status ?? initialStatus,
   });
   const [members, setMembers] = useState<Person[]>([]);
   // Saves and uploads run one after another, so their responses can't land out
