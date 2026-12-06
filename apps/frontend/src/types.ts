@@ -226,9 +226,9 @@ export interface Task {
   dueBy: string;
   personInCharge: { id: number; firstName: string; lastName: string } | null;
   attachments: { id: number; fileName: string; fileUrl: string }[];
-  /** Not returned by the API yet; the panel shows them once it is. */
-  parentTask?: TaskReference | null;
-  subTasks?: TaskReference[];
+  /** The task this one is a sub-task of, if any. */
+  parentTask: TaskReference | null;
+  subTasks: TaskReference[];
 }
 
 /**
@@ -241,6 +241,8 @@ export interface TaskBody {
   areaOfWork?: AreaOfWork | null;
   status?: TaskStatus;
   personInChargeId?: number | null;
+  /** The task this one is a sub-task of; null removes it from that task. */
+  parentTaskId?: number | null;
   /** YYYY-MM-DD of the Monday starting the week. */
   timeFrame?: string;
   dueBy?: string;

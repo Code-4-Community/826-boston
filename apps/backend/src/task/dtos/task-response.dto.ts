@@ -12,6 +12,12 @@ export class TaskAttachmentDto {
   fileUrl: string;
 }
 
+export class TaskSummaryDto {
+  id: number;
+  name: string;
+  status: TaskStatus;
+}
+
 export class TaskResponseDto {
   id: number;
   name: string;
@@ -24,4 +30,6 @@ export class TaskResponseDto {
   updatedAt: Date;
   personInCharge: TaskPersonInChargeDto | null;
   attachments: TaskAttachmentDto[];
+  parentTask: TaskSummaryDto | null;
+  subTasks: TaskSummaryDto[];
 }
