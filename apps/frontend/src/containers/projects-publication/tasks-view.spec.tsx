@@ -388,6 +388,140 @@ describe('TasksView', () => {
     ).toBe('false');
   });
 
+  it('still opens a task after another one was dragged to a different column', async () => {
+    mockApi.updateTask.mockResolvedValue(
+      makeTask({
+        id: 1,
+        name: 'Draft Check-Point',
+        status: TaskStatus.COMPLETE,
+      }),
+    );
+    await setup(
+      [
+        makeTask({ id: 1, name: 'Draft Check-Point' }),
+        makeTask({ id: 2, name: 'Drafts reviewed' }),
+      ],
+      true,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Board view' }));
+    const data = {
+      getData: () => '1',
+      setData: vi.fn(),
+      effectAllowed: 'none',
+      dropEffect: 'none',
+    };
+
+    fireEvent.dragStart(
+      screen.getByRole('button', { name: /Draft Check-Point/ }),
+      { dataTransfer: data },
+    );
+    await act(async () => {
+      fireEvent.drop(screen.getByLabelText('Complete'), { dataTransfer: data });
+    });
+    await openRow('Drafts reviewed');
+
+    expect(screen.getByLabelText('Task details')).toBeTruthy();
+  });
+
+  describe('sort and filter', () => {
+    const openFilters = () => fireEvent.click(screen.getByText('Filters'));
+    // The lists are searchable; focusing the box opens its options
+    const pick = (label: string, option: string) => {
+      fireEvent.focus(screen.getByLabelText(label));
+      fireEvent.click(screen.getByRole('button', { name: option }));
+    };
+    const save = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Save and Apply' }));
+    const rowNames = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.querySelector('td')?.textContent);
+    const bob = { id: 2, firstName: 'Bob', lastName: 'Smith' };
+    const tasks = () => [
+      makeTask({ id: 1, name: 'Plan', areaOfWork: AreaOfWork.PLANNING }),
+      makeTask({
+        id: 2,
+        name: 'Code',
+        areaOfWork: AreaOfWork.PROGRAMMING,
+        status: TaskStatus.COMPLETE,
+      }),
+      makeTask({
+        id: 3,
+        name: 'Ship',
+        areaOfWork: AreaOfWork.PRODUCTION,
+        personInCharge: bob,
+      }),
+    ];
+
+    it('filters by status, area of work and person, once saved', async () => {
+      await setup(tasks());
+
+      openFilters();
+      pick('Status', 'Complete');
+      expect(rowNames()).toEqual(['Plan', 'Ship', 'Code']);
+      save();
+      expect(rowNames()).toEqual(['Code']);
+
+      openFilters();
+      pick('Area of Work', 'Planning');
+      save();
+      expect(rowNames()).toEqual(['No tasks yet.']);
+
+      openFilters();
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      pick('Person in Charge', 'Bob Smith');
+      save();
+      expect(rowNames()).toEqual(['Ship']);
+    });
+
+    it('only offers people who have a task', async () => {
+      await setup(tasks());
+
+      openFilters();
+      fireEvent.focus(screen.getByLabelText('Person in Charge'));
+
+      expect(
+        [...document.querySelectorAll('.filter-select-option')].map((option) =>
+          option.textContent?.trim(),
+        ),
+      ).toEqual(['Miranda Burel', 'Bob Smith']);
+    });
+
+    it('sorts by name and shows the sort that is applied', async () => {
+      await setup(tasks());
+
+      openFilters();
+      const dueFirst = screen.getByRole('button', {
+        name: 'By Due Date (Earliest First)',
+      });
+      expect(dueFirst.getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'By Task Name (Z-A)' }),
+      );
+      save();
+      expect(rowNames()).toEqual(['Ship', 'Plan', 'Code']);
+
+      openFilters();
+      expect(
+        screen
+          .getByRole('button', { name: 'By Task Name (Z-A)' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    });
+
+    it('keeps the list as it was when the modal is closed without saving', async () => {
+      await setup(tasks());
+
+      openFilters();
+      pick('Status', 'Complete');
+      fireEvent.click(screen.getByLabelText('Close filter modal'));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(rowNames()).toEqual(['Plan', 'Ship', 'Code']);
+    });
+  });
+
   it('rolls a dragged task back if the status update fails', async () => {
     mockApi.updateTask.mockRejectedValue(serverError('Update failed'));
     await setup([makeTask({ id: 1, name: 'Draft Check-Point' })], true);

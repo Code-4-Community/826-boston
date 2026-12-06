@@ -11,6 +11,18 @@
   justify-content: space-between;
 }
 
+/* The Tasks tab's Filters button is smaller than the Documents tab's */
+.tasks-toolbar .documents-filter-btn {
+  height: 36px;
+  padding: 0 12px;
+  gap: 4px;
+  border-color: var(--neutral-500);
+  color: var(--neutral-500);
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .tasks-view-toggle {
   display: flex;
   align-items: center;
@@ -183,9 +195,11 @@
 .tasks-board {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 10px;
   align-items: start;
-  margin-top: 32px;
+  /* The columns run 12px past the content on each side and start 37px below
+     the toolbar (16px of that is the tab's own gap) */
+  margin: 21px -12px 0;
 }
 
 .tasks-board-column {
@@ -220,8 +234,8 @@
 }
 
 .tasks-board-column-title img {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .tasks-board-column-title--not-started {
@@ -237,12 +251,16 @@
 }
 
 .tasks-board-add {
+  display: flex;
+  padding: 0 2px;
   border: none;
   background: none;
-  color: #858585;
-  font-size: 20px;
-  line-height: 1;
   cursor: pointer;
+}
+
+.tasks-board-add img {
+  width: 20px;
+  height: 20px;
 }
 
 .tasks-board-cards {
@@ -256,9 +274,8 @@
   width: 100%;
   min-height: 83px;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 6px;
   box-sizing: border-box;
   padding: 12px 16px 12px 12px;
   border: 1px solid var(--neutral-300);
@@ -292,12 +309,27 @@
   border: 1.5px solid var(--error-red);
 }
 
-.tasks-board-card-name {
-  width: 100%;
+.tasks-board-card-body {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The paperclip sits in its own column to the right of the whole card */
+.tasks-board-clip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0;
+}
+
+.tasks-board-card-name {
+  padding: 0 4px;
   font-family: var(--font-heading);
   font-size: 16px;
   font-weight: 600;
@@ -308,8 +340,7 @@
 .tasks-board-card-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -327,109 +358,16 @@
 }
 
 .tasks-board-card-footer .tasks-badge {
-  min-height: 26px;
   padding: 4px 16px 6px;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 14px;
 }
 
-.tasks-filter-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.25);
+/* Figma draws this modal 587px wide, narrower than the shared results modal */
+.filter-modal.filter-modal--tasks {
+  max-width: 587px;
 }
 
-.tasks-filter-modal {
-  width: 520px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-  border-radius: 8px;
-  background: var(--neutral-100);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
-  font-family: var(--font-body);
-}
-
-.tasks-filter-header,
-.tasks-filter-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 24px;
-}
-
-.tasks-filter-header {
-  border-bottom: 1px solid var(--neutral-200);
-}
-
-.tasks-filter-header h2 {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: 20px;
-}
-
-.tasks-filter-header button,
-.tasks-filter-footer button {
-  border: none;
-  background: none;
-  cursor: pointer;
-}
-
-.tasks-filter-header button {
-  font-size: 22px;
-}
-
-.tasks-filter-body {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  padding: 20px 24px;
-}
-
-.tasks-filter-body label,
-.tasks-filter-body legend {
-  font-size: 14px;
-  color: var(--neutral-600);
-}
-
-.tasks-filter-body select {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  padding: 8px;
-  border: 1px solid var(--neutral-300);
-  border-radius: 4px;
-  background: #fff;
-}
-
-.tasks-filter-body fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  border: none;
-  padding: 0;
-}
-
-.tasks-filter-body fieldset label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tasks-filter-footer {
-  justify-content: flex-end;
-  gap: 12px;
-  border-top: 1px solid var(--neutral-200);
-}
-
-.tasks-filter-footer button:last-child {
-  border-radius: 4px;
-  padding: 8px 16px;
-  background: var(--accent-500);
-  color: #fff;
+.filter-modal--tasks .filter-select-label {
+  font-weight: 600;
 }

@@ -1,20 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient from '../../api/apiClient';
-import { AreaOfWork, Task, TaskReference, TaskStatus } from '../../types';
+import { Task, TaskReference, TaskStatus } from '../../types';
 import PaperclipIcon from '../../assets/icons/paperclip.svg';
+import PlusIcon from '../../assets/icons/plus-muted.svg';
+import FilterOutlineIcon from '../../assets/icons/filter-outline.svg';
 import ListViewIcon from '../../assets/icons/view-list.svg';
 import BoardViewIcon from '../../assets/icons/view-board.svg';
 import TimelineViewIcon from '../../assets/icons/view-timeline.svg';
-import StatusNotStartedIcon from '../../assets/icons/status-not-started.svg';
-import StatusInProgressIcon from '../../assets/icons/status-in-progress.svg';
-import StatusCompleteIcon from '../../assets/icons/status-complete.svg';
 import TaskSidePanel from './task-side-panel';
+import TasksFilterModal, {
+  DEFAULT_TASK_FILTERS,
+  type TaskFilters,
+} from './tasks-filter-modal';
 import { AreaOfWorkBadge, PersonChip, SubTaskProgress } from './task-chips';
-import {
-  AREA_OF_WORK_LABELS,
-  formatDueBy,
-  formatTimeFrame,
-} from './tasks-format';
+import { STATUSES } from './task-statuses';
+import { formatDueBy, formatTimeFrame } from './tasks-format';
 import { getToday, isOverdue } from '../../utils/task-dates';
 import TasksTimeline from './tasks-timeline';
 import './tasks-view.css';
@@ -39,12 +39,7 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
     'list',
   );
   const [filterOpen, setFilterOpen] = useState(false);
-  const [areas, setAreas] = useState<AreaOfWork[]>([]);
-  const [personIds, setPersonIds] = useState<number[]>([]);
-  const [statusFilters, setStatusFilters] = useState<TaskStatus[]>([]);
-  const [sortBy, setSortBy] = useState<
-    'due-asc' | 'due-desc' | 'name-asc' | 'name-desc'
-  >('due-asc');
+  const [filters, setFilters] = useState<TaskFilters>(DEFAULT_TASK_FILTERS);
   // The task open in the side panel, or a new one being filled in. Each new
   // one gets its own number, so one that is still being created when its panel
   // is closed can't take over a later one.
@@ -52,7 +47,6 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
   const drafts = useRef(0);
   const [draggingTaskId, setDraggingTaskId] = useState<number | null>(null);
   const [dropStatus, setDropStatus] = useState<TaskStatus | null>(null);
-  const suppressCardClick = useRef(false);
   // A save that failed after its panel was already closed
   const [error, setError] = useState<string | null>(null);
 
@@ -65,28 +59,6 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
     status: TaskStatus = TaskStatus.NOT_STARTED,
     parent: TaskReference | null = null,
   ) => open({ draft: ++drafts.current, parent, status });
-
-  const moveTask = async (task: Task, status: TaskStatus) => {
-    if (!canEdit || task.status === status) return;
-    const previous = task;
-    setTasks((current) =>
-      current.map((item) => (item.id === task.id ? { ...item, status } : item)),
-    );
-    setError(null);
-    try {
-      const saved = await apiClient.updateTask(anthologyId, task.id, {
-        status,
-      });
-      setTasks((current) =>
-        current.map((item) => (item.id === saved.id ? saved : item)),
-      );
-    } catch {
-      setTasks((current) =>
-        current.map((item) => (item.id === previous.id ? previous : item)),
-      );
-      setError("Couldn't move the task. Please try again.");
-    }
-  };
 
   // Each task carries copies of its parent and sub-tasks (id, name, status),
   // so changing a task that is linked to others leaves their copies stale.
@@ -107,6 +79,32 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
   };
   const isLinked = (task: Task | undefined) =>
     !!task && (task.parentTask !== null || task.subTasks.length > 0);
+
+  // Replace only: a response that lands late can't bring back a task that has
+  // since been deleted
+  const replaceTask = (task: Task) =>
+    setTasks((current) =>
+      current.map((item) => (item.id === task.id ? task : item)),
+    );
+
+  // A task was changed, in the panel or by moving it on the board
+  const taskSaved = (saved: Task) => {
+    const before = tasksRef.current.find((t) => t.id === saved.id);
+    replaceTask(saved);
+    if (isLinked(before) || isLinked(saved)) reload();
+  };
+
+  const moveTask = async (task: Task, status: TaskStatus) => {
+    if (!canEdit || task.status === status) return;
+    replaceTask({ ...task, status });
+    setError(null);
+    try {
+      taskSaved(await apiClient.updateTask(anthologyId, task.id, { status }));
+    } catch {
+      replaceTask(task);
+      setError("Couldn't move the task. Please try again.");
+    }
+  };
 
   // Every view reads from `tasks`, so refetching here updates them together
   const loadTasks = useCallback(() => {
@@ -136,10 +134,11 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
     panel && 'taskId' in panel
       ? tasks.find((t) => t.id === panel.taskId)
       : null;
+  const { sortBy, statuses, areas, personIds } = filters;
   // Open tasks first, soonest due date first, then completed tasks
   const filteredTasks = tasks.filter(
     (task) =>
-      (statusFilters.length === 0 || statusFilters.includes(task.status)) &&
+      (statuses.length === 0 || statuses.includes(task.status)) &&
       (areas.length === 0 ||
         (task.areaOfWork !== null &&
           task.areaOfWork !== undefined &&
@@ -167,18 +166,11 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
           className="documents-filter-btn"
           onClick={() => setFilterOpen(true)}
         >
-          <svg
+          <img
             className="documents-filter-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" />
-          </svg>
+            src={FilterOutlineIcon}
+            alt=""
+          />
           <span>Filters</span>
         </button>
 
@@ -220,140 +212,12 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
       </div>
 
       {filterOpen && (
-        <div
-          className="tasks-filter-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Sort and filter tasks"
-          onClick={() => setFilterOpen(false)}
-        >
-          <div
-            className="tasks-filter-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="tasks-filter-header">
-              <h2>Sort and Filter Results</h2>
-              <button
-                type="button"
-                aria-label="Close filter modal"
-                onClick={() => setFilterOpen(false)}
-              >
-                ×
-              </button>
-            </div>
-            <div className="tasks-filter-body">
-              <label>
-                Sort
-                <select
-                  aria-label="Sort"
-                  value={sortBy}
-                  onChange={(event) =>
-                    setSortBy(
-                      event.target.value as
-                        | 'due-asc'
-                        | 'due-desc'
-                        | 'name-asc'
-                        | 'name-desc',
-                    )
-                  }
-                >
-                  <option value="due-asc">Due date: earliest first</option>
-                  <option value="due-desc">Due date: latest first</option>
-                  <option value="name-asc">Task name: A to Z</option>
-                  <option value="name-desc">Task name: Z to A</option>
-                </select>
-              </label>
-              <fieldset>
-                <legend>Status</legend>
-                {[
-                  [TaskStatus.NOT_STARTED, 'Not Started'],
-                  [TaskStatus.IN_PROGRESS, 'In Progress'],
-                  [TaskStatus.COMPLETE, 'Complete'],
-                ].map(([value, label]) => (
-                  <label key={value}>
-                    <input
-                      type="checkbox"
-                      checked={statusFilters.includes(value as TaskStatus)}
-                      onChange={() =>
-                        setStatusFilters((current) =>
-                          current.includes(value as TaskStatus)
-                            ? current.filter((item) => item !== value)
-                            : [...current, value as TaskStatus],
-                        )
-                      }
-                    />
-                    {label}
-                  </label>
-                ))}
-              </fieldset>
-              <fieldset>
-                <legend>Area of Work</legend>
-                {Object.values(AreaOfWork).map((area) => (
-                  <label key={area}>
-                    <input
-                      type="checkbox"
-                      checked={areas.includes(area)}
-                      onChange={() =>
-                        setAreas((current) =>
-                          current.includes(area)
-                            ? current.filter((item) => item !== area)
-                            : [...current, area],
-                        )
-                      }
-                    />
-                    {AREA_OF_WORK_LABELS[area]}
-                  </label>
-                ))}
-              </fieldset>
-              <fieldset>
-                <legend>Person in Charge</legend>
-                {[...tasks]
-                  .filter(
-                    (task, index, all) =>
-                      task.personInCharge &&
-                      all.findIndex(
-                        (candidate) =>
-                          candidate.personInCharge?.id ===
-                          task.personInCharge?.id,
-                      ) === index,
-                  )
-                  .map((task) => task.personInCharge!)
-                  .map((person) => (
-                    <label key={person.id}>
-                      <input
-                        type="checkbox"
-                        checked={personIds.includes(person.id)}
-                        onChange={() =>
-                          setPersonIds((current) =>
-                            current.includes(person.id)
-                              ? current.filter((item) => item !== person.id)
-                              : [...current, person.id],
-                          )
-                        }
-                      />
-                      {person.firstName} {person.lastName}
-                    </label>
-                  ))}
-              </fieldset>
-            </div>
-            <div className="tasks-filter-footer">
-              <button
-                type="button"
-                onClick={() => {
-                  setAreas([]);
-                  setPersonIds([]);
-                  setStatusFilters([]);
-                  setSortBy('due-asc');
-                }}
-              >
-                Clear
-              </button>
-              <button type="button" onClick={() => setFilterOpen(false)}>
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
+        <TasksFilterModal
+          tasks={tasks}
+          initialFilters={filters}
+          onApply={setFilters}
+          onClose={() => setFilterOpen(false)}
+        />
       )}
 
       {error && (
@@ -369,42 +233,23 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
         />
       ) : viewMode === 'board' ? (
         <div className="tasks-board" aria-label="Task board">
-          {[
-            {
-              status: TaskStatus.NOT_STARTED,
-              label: 'Not Started',
-              icon: StatusNotStartedIcon,
-              modifier: 'not-started',
-            },
-            {
-              status: TaskStatus.IN_PROGRESS,
-              label: 'In Progress',
-              icon: StatusInProgressIcon,
-              modifier: 'in-progress',
-            },
-            {
-              status: TaskStatus.COMPLETE,
-              label: 'Complete',
-              icon: StatusCompleteIcon,
-              modifier: 'complete',
-            },
-          ].map((column) => {
+          {STATUSES.map((column) => {
             const columnTasks = sortedTasks.filter(
-              (task) => task.status === column.status,
+              (task) => task.status === column.value,
             );
             return (
               <section
                 className={`tasks-board-column${
-                  dropStatus === column.status
+                  dropStatus === column.value
                     ? ' tasks-board-column--drop-target'
                     : ''
                 }`}
-                key={column.status}
+                key={column.value}
                 aria-label={column.label}
                 onDragEnter={(event) => {
                   if (!canEdit) return;
                   event.preventDefault();
-                  setDropStatus(column.status);
+                  setDropStatus(column.value);
                 }}
                 onDragOver={(event) => {
                   if (!canEdit) return;
@@ -418,7 +263,7 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                     return;
                   }
                   setDropStatus((current) =>
-                    current === column.status ? null : current,
+                    current === column.value ? null : current,
                   );
                 }}
                 onDrop={(event) => {
@@ -429,8 +274,7 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                       draggingTaskId,
                   );
                   const task = tasks.find((item) => item.id === taskId);
-                  if (task) void moveTask(task, column.status);
-                  suppressCardClick.current = true;
+                  if (task) void moveTask(task, column.value);
                   setDraggingTaskId(null);
                   setDropStatus(null);
                 }}
@@ -439,7 +283,7 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                   <span
                     className={`tasks-board-column-title tasks-board-column-title--${column.modifier}`}
                   >
-                    <img src={column.icon} alt="" />
+                    <img src={column.boardIcon} alt="" />
                     {column.label}
                   </span>
                   {canEdit && (
@@ -447,9 +291,9 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                       type="button"
                       className="tasks-board-add"
                       aria-label={`Add task to ${column.label}`}
-                      onClick={() => openNew(column.status)}
+                      onClick={() => openNew(column.value)}
                     >
-                      +
+                      <img src={PlusIcon} alt="" />
                     </button>
                   )}
                 </header>
@@ -469,7 +313,6 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                         }`}
                         draggable={canEdit}
                         onDragStart={(event) => {
-                          suppressCardClick.current = false;
                           setDraggingTaskId(task.id);
                           event.dataTransfer.effectAllowed = 'move';
                           event.dataTransfer.setData(
@@ -480,33 +323,31 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                         onDragEnd={() => {
                           setDraggingTaskId(null);
                           setDropStatus(null);
-                          window.setTimeout(() => {
-                            suppressCardClick.current = false;
-                          }, 0);
                         }}
-                        onClick={() => {
-                          if (suppressCardClick.current) return;
-                          open({ taskId: task.id });
-                        }}
+                        onClick={() => open({ taskId: task.id })}
                       >
-                        <div className="tasks-board-card-name">
-                          <span>{task.name}</span>
-                          {task.attachments.length > 0 && (
+                        <div className="tasks-board-card-body">
+                          <div className="tasks-board-card-name">
+                            {task.name}
+                          </div>
+                          <div className="tasks-board-card-footer">
+                            {task.personInCharge && (
+                              <PersonChip person={task.personInCharge} />
+                            )}
+                            {task.areaOfWork && (
+                              <AreaOfWorkBadge areaOfWork={task.areaOfWork} />
+                            )}
+                          </div>
+                        </div>
+                        {task.attachments.length > 0 && (
+                          <span className="tasks-board-clip">
                             <img
                               className="tasks-paperclip"
                               src={PaperclipIcon}
                               alt="Has attachments"
                             />
-                          )}
-                        </div>
-                        <div className="tasks-board-card-footer">
-                          {task.personInCharge && (
-                            <PersonChip person={task.personInCharge} />
-                          )}
-                          {task.areaOfWork && (
-                            <AreaOfWorkBadge areaOfWork={task.areaOfWork} />
-                          )}
-                        </div>
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -620,15 +461,7 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
           onOpenTask={(taskId) => open({ taskId })}
           onAddSubTask={(parent) => openNew(TaskStatus.NOT_STARTED, parent)}
           onClose={() => setPanel(null)}
-          // Replace only: a response that lands late can't bring back a
-          // task that has since been deleted
-          onSaved={(saved) => {
-            const before = tasksRef.current.find((t) => t.id === saved.id);
-            setTasks((prev) =>
-              prev.map((t) => (t.id === saved.id ? saved : t)),
-            );
-            if (isLinked(before) || isLinked(saved)) reload();
-          }}
+          onSaved={taskSaved}
           onCreated={(created) => {
             setTasks((prev) => [...prev, created]);
             // Open it, unless this draft's panel is no longer the open one

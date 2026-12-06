@@ -22,9 +22,7 @@ import PanelCollapseIcon from '../../assets/icons/panel-collapse.svg';
 import TrashIcon from '../../assets/icons/trash.svg';
 import TrashActiveIcon from '../../assets/icons/trash-active.svg';
 import AttachmentIcon from '../../assets/icons/attachment.svg';
-import StatusNotStartedIcon from '../../assets/icons/status-not-started.svg';
-import StatusInProgressIcon from '../../assets/icons/status-in-progress.svg';
-import StatusCompleteIcon from '../../assets/icons/status-complete.svg';
+import { STATUSES } from './task-statuses';
 import './task-side-panel.css';
 
 type Person = NonNullable<Task['personInCharge']>;
@@ -55,27 +53,6 @@ const EMPTY: Values = {
   timeFrame: '',
   dueBy: '',
 };
-
-const STATUSES = [
-  {
-    value: TaskStatus.NOT_STARTED,
-    label: 'Not Started',
-    icon: StatusNotStartedIcon,
-    modifier: 'not-started',
-  },
-  {
-    value: TaskStatus.IN_PROGRESS,
-    label: 'In Progress',
-    icon: StatusInProgressIcon,
-    modifier: 'in-progress',
-  },
-  {
-    value: TaskStatus.COMPLETE,
-    label: 'Complete',
-    icon: StatusCompleteIcon,
-    modifier: 'complete',
-  },
-];
 
 function valuesOf(task: Task): Values {
   return {
