@@ -6,7 +6,7 @@ import ListViewIcon from '../../assets/icons/view-list.svg';
 import BoardViewIcon from '../../assets/icons/view-board.svg';
 import TimelineViewIcon from '../../assets/icons/view-timeline.svg';
 import TaskSidePanel from './task-side-panel';
-import { AreaOfWorkBadge, PersonChip } from './task-chips';
+import { AreaOfWorkBadge, PersonChip, SubTaskProgress } from './task-chips';
 import { formatDueBy, formatTimeFrame } from './tasks-format';
 import { getToday, isOverdue } from '../../utils/task-dates';
 import TasksTimeline from './tasks-timeline';
@@ -212,7 +212,10 @@ const TasksView: React.FC<Props> = ({ anthologyId, canEdit = false }) => {
                   >
                     <td>
                       <div className="tasks-name">
-                        <span>{task.name}</span>
+                        <span className="tasks-name-main">
+                          <span>{task.name}</span>
+                          <SubTaskProgress subTasks={task.subTasks} />
+                        </span>
                         {task.attachments.length > 0 && (
                           <img
                             className="tasks-paperclip"

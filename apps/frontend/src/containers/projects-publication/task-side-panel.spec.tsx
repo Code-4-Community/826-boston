@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
@@ -156,6 +157,7 @@ describe('TaskSidePanel', () => {
     expect(screen.getByText('Week of 10/05')).toBeTruthy();
     expect(screen.getByText('10/10/2026')).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Attachments' }));
     const link = screen.getByText('Planning_Discussion.pdf');
     expect(link.getAttribute('href')).toBe(
       'https://files.example.com/planning.pdf',
@@ -332,6 +334,7 @@ describe('TaskSidePanel', () => {
     const { onSaved } = await setup();
     const file = new File(['notes'], 'notes.txt', { type: 'text/plain' });
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Attachments' }));
     fireEvent.change(screen.getByLabelText('Attachment file'), {
       target: { files: [file] },
     });
@@ -363,6 +366,11 @@ describe('TaskSidePanel creating a task', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Delete task')).toBeNull();
+    expect(screen.getByText('Add a parent task.')).toBeTruthy();
+    expect((screen.getByText('Add Task +') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Attachments' }));
     expect(
       (screen.getByText('Add Attachment +') as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -497,6 +505,7 @@ describe('TaskSidePanel without edit rights', () => {
     await setup({ canEdit: false });
 
     expect(screen.getByText('Miranda Burel')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Attachments' }));
     expect(screen.getByText('Planning_Discussion.pdf')).toBeTruthy();
 
     expect(screen.queryByLabelText('Delete task')).toBeNull();
@@ -523,7 +532,6 @@ describe('TaskSidePanel without edit rights', () => {
   });
 });
 
-// The API has no parent or sub-task data yet, so these are a visual shell
 describe('TaskSidePanel sub-tasks', () => {
   const tab = (name: string) => screen.getByRole('tab', { name });
   const ref = (
@@ -545,280 +553,466 @@ describe('TaskSidePanel sub-tasks', () => {
     'Author Approval / Submission',
     TaskStatus.IN_PROGRESS,
   );
-  const taskRow = () =>
-    screen.getByText('Task', { selector: 'dt' }).nextElementSibling;
-  // What the open list of tasks offers
-  const choices = () =>
-    Array.from(
-      (screen.getByLabelText('Task') as HTMLSelectElement).options,
-      (option) => option.textContent,
-    );
-  // Opens the list and picks a task, or none, as an editor would
-  const pick = (opener: string, value: string) => {
-    fireEvent.click(screen.getByLabelText(opener));
-    fireEvent.change(screen.getByLabelText('Task'), { target: { value } });
-  };
-
-  it('has Sub-tasks and Attachments tabs, landing on Attachments when there are no sub-tasks', async () => {
-    await setup();
-
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Sub-tasks',
-      'Attachments',
-    ]);
-    expect(tab('Attachments').getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText('Add Attachment +')).toBeTruthy();
-  });
-
-  it('shows an empty state and an Add Task + button on the Sub-tasks tab', async () => {
-    await setup();
-
-    fireEvent.click(tab('Sub-tasks'));
-
-    expect(tab('Sub-tasks').getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText('No sub-tasks yet.')).toBeTruthy();
-    expect((screen.getByText('Add Task +') as HTMLButtonElement).disabled).toBe(
-      false,
-    );
-    expect(screen.queryByText('Add Attachment +')).toBeNull();
-
-    fireEvent.click(tab('Attachments'));
-    expect(screen.getByText('Add Attachment +')).toBeTruthy();
-    expect(screen.queryByText('Add Task +')).toBeNull();
-  });
-
-  it('starts a sub-task under this task from Add Task +', async () => {
-    const { onAddSubTask } = await setup();
-
-    fireEvent.click(tab('Sub-tasks'));
+  const parentRow = () =>
+    screen.getByText('Parent', { selector: 'dt' }).nextElementSibling;
+  // The names a picker is offering
+  const offered = (list: string) =>
+    within(screen.getByRole('list', { name: list }))
+      .getAllByRole('listitem')
+      .map(
+        (item) =>
+          item.querySelector('.task-panel__reference-name')?.textContent,
+      );
+  const openParentPicker = () =>
+    fireEvent.click(screen.getByLabelText('Edit parent task'));
+  const openSubTaskPicker = () =>
     fireEvent.click(screen.getByText('Add Task +'));
 
-    expect(onAddSubTask).toHaveBeenCalledWith({
-      id: 1,
-      name: 'Book Project Planning Discussion',
-      status: TaskStatus.NOT_STARTED,
+  describe('tabs', () => {
+    it('has Sub-tasks and Attachments tabs, landing on Sub-tasks even when there are none', async () => {
+      await setup();
+
+      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+        'Sub-tasks',
+        'Attachments',
+      ]);
+      expect(tab('Sub-tasks').getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByText('Add Task +')).toBeTruthy();
+      expect(screen.queryByText('Add Attachment +')).toBeNull();
+    });
+
+    it('shows just the Add Task + button on an empty Sub-tasks tab, and swaps it for Add Attachment +', async () => {
+      await setup();
+
+      expect(
+        (screen.getByText('Add Task +') as HTMLButtonElement).disabled,
+      ).toBe(false);
+      expect(screen.queryByText('No sub-tasks yet.')).toBeNull();
+
+      fireEvent.click(tab('Attachments'));
+      expect(screen.getByText('Add Attachment +')).toBeTruthy();
+      expect(screen.queryByText('Add Task +')).toBeNull();
+    });
+
+    it('shows a new task an Add Task + that waits until it has been created', async () => {
+      await setup({ task: null });
+
+      const button = screen.getByText('Add Task +') as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(button.title).toBe('Add a name, time frame and due by first.');
+      fireEvent.click(button);
+      expect(screen.queryByLabelText('Search for a sub-task')).toBeNull();
+    });
+
+    it('shows someone without edit rights no Add Task + and a dash for the parent', async () => {
+      await setup({ canEdit: false });
+
+      expect(screen.queryByText('Add Task +')).toBeNull();
+      expect(screen.getByText('No sub-tasks yet.')).toBeTruthy();
+      expect(screen.queryByText('Add a parent task.')).toBeNull();
+      expect(parentRow()?.textContent).toBe('—');
     });
   });
 
-  it('has no Add Task + while a new task is still being filled in', async () => {
-    await setup({ task: null });
+  describe('the sub-task list', () => {
+    it('shows the sub-tasks with their status icons, and opens one when clicked', async () => {
+      const { onOpenTask } = await setup({
+        task: {
+          ...task,
+          subTasks: [
+            ref(11, 'All Release Forms collected', TaskStatus.IN_PROGRESS),
+            ref(
+              12,
+              'Update publication tracker with final drafts',
+              TaskStatus.COMPLETE,
+            ),
+            ref(13, 'Book Project Planning Discussion', TaskStatus.NOT_STARTED),
+          ],
+        },
+      });
 
-    fireEvent.click(tab('Sub-tasks'));
+      expect(tab('Sub-tasks').getAttribute('aria-selected')).toBe('true');
+      const rows = screen.getAllByRole('listitem');
+      expect(rows.map((item) => item.textContent)).toEqual([
+        'All Release Forms collected',
+        'Update publication tracker with final drafts',
+        'Book Project Planning Discussion',
+      ]);
+      expect(
+        rows.map((item) => item.querySelector('img')?.getAttribute('src')),
+      ).toEqual([
+        expect.stringContaining('status-in-progress'),
+        expect.stringContaining('status-complete'),
+        expect.stringContaining('status-not-started'),
+      ]);
 
-    expect(screen.queryByText('Add Task +')).toBeNull();
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Update publication tracker with final drafts',
+        }),
+      );
+
+      expect(onOpenTask).toHaveBeenCalledWith(12);
+    });
   });
 
-  it('shows someone without edit rights no Add Task + and a dash for the task', async () => {
-    await setup({ canEdit: false });
+  describe('the Parent row', () => {
+    it('is labelled Parent and offers to add one', async () => {
+      await setup();
 
-    fireEvent.click(tab('Sub-tasks'));
-
-    expect(screen.queryByText('Add Task +')).toBeNull();
-    expect(screen.getByText('No sub-tasks yet.')).toBeTruthy();
-    expect(screen.queryByText('Add a task.')).toBeNull();
-    expect(taskRow()?.textContent).toBe('—');
-  });
-
-  it('labels the row Task, not Parent, and offers to add one', async () => {
-    await setup();
-
-    expect(screen.getByText('Task', { selector: 'dt' })).toBeTruthy();
-    expect(screen.queryByText('Parent')).toBeNull();
-    expect(screen.getByText('Add a task.')).toBeTruthy();
-  });
-
-  it('shows the task this one belongs to with its status icon, and opens it when clicked', async () => {
-    const { onOpenTask } = await setup({
-      task: { ...task, parentTask: parent },
+      expect(screen.getByText('Parent', { selector: 'dt' })).toBeTruthy();
+      expect(screen.queryByText('Task', { selector: 'dt' })).toBeNull();
+      expect(screen.getByText('Add a parent task.')).toBeTruthy();
     });
 
-    const link = screen.getByRole('button', {
-      name: 'Author Approval / Submission',
+    it('shows the parent with its status icon, and opens it when clicked', async () => {
+      const { onOpenTask } = await setup({
+        task: { ...task, parentTask: parent },
+      });
+
+      const link = screen.getByRole('button', {
+        name: 'Author Approval / Submission',
+      });
+      expect(link.querySelector('img')?.getAttribute('src')).toContain(
+        'status-in-progress',
+      );
+      expect(screen.queryByText('Add a parent task.')).toBeNull();
+
+      fireEvent.click(link);
+
+      expect(onOpenTask).toHaveBeenCalledWith(10);
     });
-    expect(link.querySelector('img')?.getAttribute('src')).toContain(
-      'status-in-progress',
-    );
-    expect(screen.queryByText('Add a task.')).toBeNull();
 
-    fireEvent.click(link);
+    it('takes the task out from under its parent with the ×', async () => {
+      const { onSaved } = await setup({
+        task: { ...task, parentTask: parent },
+      });
 
-    expect(onOpenTask).toHaveBeenCalledWith(10);
-  });
+      fireEvent.click(screen.getByLabelText('Remove parent task'));
 
-  it('shows the sub-tasks with their status icons, landing on the Sub-tasks tab, and opens one when clicked', async () => {
-    const { onOpenTask } = await setup({
-      task: {
+      await waitFor(() =>
+        expect(mockApi.updateTask).toHaveBeenCalledWith(5, 1, {
+          parentTaskId: null,
+        }),
+      );
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    });
+
+    it('lets a new task drop the parent it was started under', async () => {
+      await setup({ task: null, initialParent: parent });
+
+      fireEvent.click(screen.getByLabelText('Remove parent task'));
+
+      expect(screen.getByText('Add a parent task.')).toBeTruthy();
+      expect(screen.queryByText('Author Approval / Submission')).toBeNull();
+      await flush();
+      expect(mockApi.updateTask).not.toHaveBeenCalled();
+      expect(mockApi.createTask).not.toHaveBeenCalled();
+    });
+
+    it('gives someone without edit rights no way to change the parent, but still opens it', async () => {
+      await setup({ canEdit: false, task: { ...task, parentTask: parent } });
+
+      expect(screen.queryByLabelText('Remove parent task')).toBeNull();
+      expect(screen.queryByLabelText('Edit parent task')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Author Approval / Submission' }),
+      ).toBeTruthy();
+    });
+
+    it('starts a new task under the task Add Task + was used on', async () => {
+      mockApi.createTask.mockResolvedValue({
         ...task,
-        subTasks: [
-          ref(11, 'All Release Forms collected', TaskStatus.IN_PROGRESS),
-          ref(
-            12,
-            'Update publication tracker with final drafts',
-            TaskStatus.COMPLETE,
-          ),
-          ref(13, 'Book Project Planning Discussion', TaskStatus.NOT_STARTED),
+        id: 7,
+        name: 'Send Form',
+        parentTask: parent,
+      });
+      const { onCreated } = await setup({ task: null, initialParent: parent });
+
+      // Shown, but not as a link: leaving would lose what has been typed
+      expect(screen.getByText('Author Approval / Submission')).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: 'Author Approval / Submission' }),
+      ).toBeNull();
+
+      editField('Task name', 'Send Form');
+      editDate('Edit time frame', 'Time frame', '2026-10-07');
+      editDate('Edit due by', 'Due by', '2026-10-10');
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalled());
+      expect(mockApi.createTask).toHaveBeenCalledWith(5, {
+        name: 'Send Form',
+        timeFrame: '2026-10-05',
+        dueBy: '2026-10-10',
+        status: TaskStatus.NOT_STARTED,
+        parentTaskId: 10,
+      });
+    });
+  });
+
+  describe('choosing a parent', () => {
+    it('lists the other tasks with their status and progress, but not itself or anything under it', async () => {
+      await setup({
+        tasks: [
+          task,
+          other(2, {
+            status: TaskStatus.IN_PROGRESS,
+            subTasks: [ref(6, 'Task 6', TaskStatus.COMPLETE), ref(7, 'Task 7')],
+          }),
+          other(3, { parentTask: ref(1, 'Task 1') }),
+          other(4, { parentTask: ref(3, 'Task 3') }),
+          other(5),
         ],
-      },
+      });
+
+      openParentPicker();
+
+      expect(offered('Choose a parent task')).toEqual(['Task 2', 'Task 5']);
+      const withSubTasks = screen.getByRole('button', { name: /Task 2/ });
+      expect(withSubTasks.querySelector('img')?.getAttribute('src')).toContain(
+        'status-in-progress',
+      );
+      expect(
+        within(withSubTasks).getByRole('img', {
+          name: '1 of 2 sub-tasks complete',
+        }).textContent,
+      ).toBe('1/2');
+      // No progress for a task without sub-tasks
+      expect(
+        within(screen.getByRole('button', { name: /Task 5/ })).queryByRole(
+          'img',
+          { name: /sub-tasks complete/ },
+        ),
+      ).toBeNull();
     });
 
-    expect(tab('Sub-tasks').getAttribute('aria-selected')).toBe('true');
-    expect(screen.queryByText('No sub-tasks yet.')).toBeNull();
-    const rows = screen.getAllByRole('listitem');
-    expect(rows.map((item) => item.textContent)).toEqual([
-      'All Release Forms collected',
-      'Update publication tracker with final drafts',
-      'Book Project Planning Discussion',
-    ]);
-    expect(
-      rows.map((item) => item.querySelector('img')?.getAttribute('src')),
-    ).toEqual([
-      expect.stringContaining('status-in-progress'),
-      expect.stringContaining('status-complete'),
-      expect.stringContaining('status-not-started'),
-    ]);
+    it('narrows the list as the search box is typed in', async () => {
+      await setup({
+        tasks: [
+          task,
+          other(2, { name: 'Client Approval received' }),
+          other(3, { name: 'Design prototype completed' }),
+        ],
+      });
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Update publication tracker with final drafts',
-      }),
-    );
+      openParentPicker();
+      fireEvent.change(screen.getByLabelText('Search for a parent task'), {
+        target: { value: 'approval' },
+      });
 
-    expect(onOpenTask).toHaveBeenCalledWith(12);
-  });
+      expect(offered('Choose a parent task')).toEqual([
+        'Client Approval received',
+      ]);
 
-  it('puts the task under the one picked', async () => {
-    const { onSaved } = await setup({ tasks: [task, other(2), other(3)] });
-
-    pick('Edit task', '2');
-
-    await waitFor(() =>
-      expect(mockApi.updateTask).toHaveBeenCalledWith(5, 1, {
-        parentTaskId: 2,
-      }),
-    );
-    await waitFor(() => expect(onSaved).toHaveBeenCalled());
-  });
-
-  it('moves a sub-task to a different task', async () => {
-    await setup({
-      task: { ...task, parentTask: parent },
-      tasks: [task, other(2), other(10)],
+      fireEvent.change(screen.getByLabelText('Search for a parent task'), {
+        target: { value: 'nothing like it' },
+      });
+      expect(screen.getByText('No tasks found')).toBeTruthy();
     });
 
-    pick('Change task', '2');
+    it('puts the task under the one picked, and closes the list', async () => {
+      const { onSaved } = await setup({ tasks: [task, other(2), other(3)] });
 
-    await waitFor(() =>
-      expect(mockApi.updateTask).toHaveBeenCalledWith(5, 1, {
-        parentTaskId: 2,
-      }),
-    );
-  });
+      openParentPicker();
+      fireEvent.click(screen.getByRole('button', { name: /Task 2/ }));
 
-  it('takes the task out from under its task when "No task" is picked', async () => {
-    await setup({ task: { ...task, parentTask: parent } });
-
-    pick('Change task', '');
-
-    await waitFor(() =>
-      expect(mockApi.updateTask).toHaveBeenCalledWith(5, 1, {
-        parentTaskId: null,
-      }),
-    );
-  });
-
-  it('lists the other tasks to choose from, but not itself or anything under it', async () => {
-    await setup({
-      tasks: [
-        task,
-        other(2),
-        other(3, { parentTask: ref(1, 'Task 1') }),
-        other(4, { parentTask: ref(3, 'Task 3') }),
-        other(5),
-      ],
+      await waitFor(() =>
+        expect(mockApi.updateTask).toHaveBeenCalledWith(5, 1, {
+          parentTaskId: 2,
+        }),
+      );
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(
+        screen.queryByRole('list', { name: 'Choose a parent task' }),
+      ).toBeNull();
     });
 
-    fireEvent.click(screen.getByLabelText('Edit task'));
+    it('closes on Escape, on a click outside it, and from the row that opened it', async () => {
+      await setup({ tasks: [task, other(2)] });
+      const listed = () =>
+        screen.queryByRole('list', { name: 'Choose a parent task' });
 
-    expect(choices()).toEqual(['No task', 'Task 2', 'Task 5']);
-  });
+      openParentPicker();
+      expect(listed()).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(listed()).toBeNull();
 
-  it('keeps the current task in the list even when it is not among the tasks', async () => {
-    await setup({ task: { ...task, parentTask: parent }, tasks: [task] });
+      openParentPicker();
+      fireEvent.mouseDown(screen.getByLabelText('Task name'));
+      expect(listed()).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('Change task'));
-
-    expect(choices()).toEqual(['No task', 'Author Approval / Submission']);
-  });
-
-  it('shows the error when the server refuses the task', async () => {
-    mockApi.updateTask.mockRejectedValue(
-      serverError('A sub-task must be in the same publication as its task'),
-    );
-    await setup({ tasks: [task, other(2)] });
-
-    pick('Edit task', '2');
-
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'A sub-task must be in the same publication as its task',
-    );
-  });
-
-  it('gives someone without edit rights no way to change the task', async () => {
-    await setup({ canEdit: false, task: { ...task, parentTask: parent } });
-
-    expect(screen.queryByLabelText('Change task')).toBeNull();
-    expect(screen.queryByLabelText('Edit task')).toBeNull();
-    // Opening it is still allowed
-    expect(
-      screen.getByRole('button', { name: 'Author Approval / Submission' }),
-    ).toBeTruthy();
-  });
-
-  it('starts a new task under the task Add Task + was used on', async () => {
-    mockApi.createTask.mockResolvedValue({
-      ...task,
-      id: 7,
-      name: 'Send Form',
-      parentTask: parent,
+      openParentPicker();
+      openParentPicker();
+      expect(listed()).toBeNull();
+      await flush();
+      expect(mockApi.updateTask).not.toHaveBeenCalled();
     });
-    const { onCreated } = await setup({ task: null, initialParent: parent });
 
-    // Shown, but not as a link: leaving would lose what has been typed
-    expect(screen.getByText('Author Approval / Submission')).toBeTruthy();
-    expect(
-      screen.queryByRole('button', { name: 'Author Approval / Submission' }),
-    ).toBeNull();
+    it('shows the error when the server refuses the parent', async () => {
+      mockApi.updateTask.mockRejectedValue(
+        serverError('A sub-task must be in the same publication as its task'),
+      );
+      await setup({ tasks: [task, other(2)] });
 
-    editField('Task name', 'Send Form');
-    editDate('Edit time frame', 'Time frame', '2026-10-07');
-    editDate('Edit due by', 'Due by', '2026-10-10');
+      openParentPicker();
+      fireEvent.click(screen.getByRole('button', { name: /Task 2/ }));
 
-    await waitFor(() => expect(onCreated).toHaveBeenCalled());
-    expect(mockApi.createTask).toHaveBeenCalledWith(5, {
-      name: 'Send Form',
-      timeFrame: '2026-10-05',
-      dueBy: '2026-10-10',
-      status: TaskStatus.NOT_STARTED,
-      parentTaskId: 10,
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        'A sub-task must be in the same publication as its task',
+      );
+    });
+
+    it('sends the parent chosen for a new task when it is created', async () => {
+      mockApi.createTask.mockResolvedValue({ ...task, id: 7 });
+      await setup({ task: null, tasks: [other(2)] });
+
+      openParentPicker();
+      fireEvent.click(screen.getByRole('button', { name: /Task 2/ }));
+      editField('Task name', 'Cover design');
+      editDate('Edit time frame', 'Time frame', '2026-10-07');
+      editDate('Edit due by', 'Due by', '2026-10-10');
+
+      await waitFor(() =>
+        expect(mockApi.createTask).toHaveBeenCalledWith(
+          5,
+          expect.objectContaining({ parentTaskId: 2 }),
+        ),
+      );
+      expect(mockApi.updateTask).not.toHaveBeenCalled();
     });
   });
 
-  it('sends the task chosen for a new task when it is created', async () => {
-    mockApi.createTask.mockResolvedValue({ ...task, id: 7 });
-    await setup({ task: null, tasks: [other(2)] });
+  describe('adding sub-tasks', () => {
+    const under = { ...task, parentTask: ref(10, 'Task 10') };
 
-    pick('Edit task', '2');
-    editField('Task name', 'Cover design');
-    editDate('Edit time frame', 'Time frame', '2026-10-07');
-    editDate('Edit due by', 'Due by', '2026-10-10');
+    it('lists the other tasks with a checkbox each, ticked for the sub-tasks, but not itself or the tasks it is under', async () => {
+      await setup({
+        task: under,
+        tasks: [
+          under,
+          other(10),
+          other(2, { parentTask: ref(1, 'Task 1') }),
+          other(3, {
+            status: TaskStatus.COMPLETE,
+            subTasks: [ref(8, 'Task 8', TaskStatus.COMPLETE)],
+          }),
+          other(11, { parentTask: ref(10, 'Task 10') }),
+        ],
+      });
 
-    await waitFor(() =>
-      expect(mockApi.createTask).toHaveBeenCalledWith(
-        5,
-        expect.objectContaining({ parentTaskId: 2 }),
-      ),
-    );
-    expect(mockApi.updateTask).not.toHaveBeenCalled();
+      openSubTaskPicker();
+
+      expect(screen.getByLabelText('Search for a sub-task')).toBeTruthy();
+      expect(offered('Choose a sub-task')).toEqual([
+        'Task 2',
+        'Task 3',
+        'Task 11',
+      ]);
+      expect(
+        screen
+          .getAllByRole('checkbox')
+          .map((box) => (box as HTMLInputElement).checked),
+      ).toEqual([true, false, false]);
+      const done = screen.getByRole('checkbox', { name: /Task 3/ });
+      expect(
+        within(done.closest('label') as HTMLElement).getByRole('img', {
+          name: '1 of 1 sub-tasks complete',
+        }),
+      ).toBeTruthy();
+    });
+
+    it('puts a task under this one when it is ticked, and keeps the list open', async () => {
+      const { onSaved } = await setup({ tasks: [task, other(2), other(3)] });
+
+      openSubTaskPicker();
+      fireEvent.click(screen.getByRole('checkbox', { name: /Task 3/ }));
+
+      await waitFor(() =>
+        expect(mockApi.updateTask).toHaveBeenCalledWith(5, 3, {
+          parentTaskId: 1,
+        }),
+      );
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(
+        screen.getByRole('list', { name: 'Choose a sub-task' }),
+      ).toBeTruthy();
+    });
+
+    it('takes a task out from under this one when it is unticked', async () => {
+      await setup({
+        tasks: [task, other(2, { parentTask: ref(1, 'Task 1') }), other(3)],
+      });
+
+      openSubTaskPicker();
+      fireEvent.click(screen.getByRole('checkbox', { name: /Task 2/ }));
+
+      await waitFor(() =>
+        expect(mockApi.updateTask).toHaveBeenCalledWith(5, 2, {
+          parentTaskId: null,
+        }),
+      );
+    });
+
+    it('narrows the list as the search box is typed in', async () => {
+      await setup({
+        tasks: [
+          task,
+          other(2, { name: 'Client Approval received' }),
+          other(3, { name: 'Design prototype completed' }),
+        ],
+      });
+
+      openSubTaskPicker();
+      fireEvent.change(screen.getByLabelText('Search for a sub-task'), {
+        target: { value: 'design' },
+      });
+
+      expect(offered('Choose a sub-task')).toEqual([
+        'Design prototype completed',
+      ]);
+    });
+
+    it('starts a new sub-task under this task from Create new sub-task', async () => {
+      const { onAddSubTask } = await setup({ tasks: [task, other(2)] });
+
+      openSubTaskPicker();
+      fireEvent.click(screen.getByText('Create new sub-task'));
+
+      expect(onAddSubTask).toHaveBeenCalledWith({
+        id: 1,
+        name: 'Book Project Planning Discussion',
+        status: TaskStatus.NOT_STARTED,
+      });
+      expect(mockApi.updateTask).not.toHaveBeenCalled();
+    });
+
+    it('closes on Escape and on a click outside it', async () => {
+      await setup({ tasks: [task, other(2)] });
+      const listed = () =>
+        screen.queryByRole('list', { name: 'Choose a sub-task' });
+
+      openSubTaskPicker();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(listed()).toBeNull();
+
+      openSubTaskPicker();
+      fireEvent.mouseDown(screen.getByLabelText('Task name'));
+      expect(listed()).toBeNull();
+    });
+
+    it('shows the error when the server refuses the sub-task', async () => {
+      mockApi.updateTask.mockRejectedValue(
+        serverError('A task cannot be put under one of its own sub-tasks'),
+      );
+      await setup({ tasks: [task, other(2)] });
+
+      openSubTaskPicker();
+      fireEvent.click(screen.getByRole('checkbox', { name: /Task 2/ }));
+
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        'A task cannot be put under one of its own sub-tasks',
+      );
+    });
   });
 });
 

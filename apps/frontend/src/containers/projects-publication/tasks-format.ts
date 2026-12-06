@@ -1,4 +1,4 @@
-import { AreaOfWork } from '../../types';
+import { AreaOfWork, TaskReference, TaskStatus } from '../../types';
 
 export const AREA_OF_WORK_LABELS: Record<AreaOfWork, string> = {
   [AreaOfWork.PLANNING]: 'Planning',
@@ -6,6 +6,17 @@ export const AREA_OF_WORK_LABELS: Record<AreaOfWork, string> = {
   [AreaOfWork.CHECKPOINT]: 'Checkpoint',
   [AreaOfWork.PRODUCTION]: 'Production',
 };
+
+/** How many of a task's sub-tasks are complete, out of how many it has. */
+export function subTaskProgress(subTasks: TaskReference[]): {
+  done: number;
+  total: number;
+} {
+  return {
+    done: subTasks.filter((s) => s.status === TaskStatus.COMPLETE).length,
+    total: subTasks.length,
+  };
+}
 
 // timeFrame and dueBy are YYYY-MM-DD strings. new Date() would read them as
 // UTC midnight and show the previous day in Boston, so format their parts.

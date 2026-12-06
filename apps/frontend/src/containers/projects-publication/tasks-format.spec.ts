@@ -1,5 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { formatDueBy, formatTimeFrame, weekStart } from './tasks-format';
+import {
+  formatDueBy,
+  formatTimeFrame,
+  subTaskProgress,
+  weekStart,
+} from './tasks-format';
+import { TaskStatus } from '../../types';
+
+describe('subTaskProgress', () => {
+  const sub = (id: number, status: TaskStatus) => ({
+    id,
+    name: `Task ${id}`,
+    status,
+  });
+
+  it('counts the complete sub-tasks out of all of them', () => {
+    expect(
+      subTaskProgress([
+        sub(1, TaskStatus.COMPLETE),
+        sub(2, TaskStatus.IN_PROGRESS),
+        sub(3, TaskStatus.NOT_STARTED),
+      ]),
+    ).toEqual({ done: 1, total: 3 });
+  });
+
+  it('is 0 of 0 for a task with no sub-tasks', () => {
+    expect(subTaskProgress([])).toEqual({ done: 0, total: 0 });
+  });
+
+  it('is all of them when every sub-task is complete', () => {
+    expect(
+      subTaskProgress([
+        sub(1, TaskStatus.COMPLETE),
+        sub(2, TaskStatus.COMPLETE),
+      ]),
+    ).toEqual({ done: 2, total: 2 });
+  });
+});
 
 describe('weekStart', () => {
   it('returns the Monday of the week for a day in the middle of it', () => {
