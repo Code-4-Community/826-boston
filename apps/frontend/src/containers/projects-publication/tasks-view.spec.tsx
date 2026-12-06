@@ -533,7 +533,7 @@ describe('TasksView sub-tasks', () => {
     expect(nameInput()).toBe('Send forms');
   });
 
-  it('opens the task a sub-task belongs to from its Task row', async () => {
+  it('opens the task a sub-task belongs to from its Parent row', async () => {
     await setup(linkedTasks());
 
     await openRow('Collect forms');
@@ -545,7 +545,7 @@ describe('TasksView sub-tasks', () => {
     expect(nameInput()).toBe('Author Approval');
   });
 
-  it('starts a new task under the open task from Add Task +, and lists it as its sub-task', async () => {
+  it('starts a new task under the open task from Add Task + > Create new sub-task, and lists it as its sub-task', async () => {
     const created = makeTask({
       id: 5,
       name: 'Chase authors',
@@ -571,11 +571,12 @@ describe('TasksView sub-tasks', () => {
     await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
 
     await openRow('Author Approval');
+    fireEvent.click(screen.getByText('Add Task +'));
     await act(async () => {
-      fireEvent.click(screen.getByText('Add Task +'));
+      fireEvent.click(screen.getByText('Create new sub-task'));
     });
 
-    // A new, empty task whose Task row already names the one it is under
+    // A new, empty task whose Parent row already names the one it is under
     expect(nameInput()).toBe('');
     expect(
       within(screen.getByLabelText('Task details')).getByText(
@@ -675,7 +676,75 @@ describe('TasksView sub-tasks', () => {
 
     await openRow('Send forms');
 
-    expect(screen.getByText('Add a task.')).toBeTruthy();
+    expect(screen.getByText('Add a parent task.')).toBeTruthy();
+  });
+
+  it('shows how many sub-tasks are complete beside the name of a task that has some', async () => {
+    await setup(linkedTasks());
+
+    const row = (name: string) =>
+      screen.getByText(name).closest('tr') as HTMLElement;
+    // Author Approval has two sub-tasks, one of them complete
+    expect(
+      within(row('Author Approval')).getByRole('img', {
+        name: '1 of 2 sub-tasks complete',
+      }).textContent,
+    ).toBe('1/2');
+    // The sub-tasks and the unlinked task have none of their own
+    for (const name of ['Send forms', 'Collect forms', 'Unrelated']) {
+      expect(
+        within(row(name)).queryByRole('img', { name: /sub-tasks complete/ }),
+      ).toBeNull();
+    }
+  });
+
+  it('puts an existing task under the open one from Add Task +, and lists it as its sub-task', async () => {
+    const moved = makeTask({
+      id: 4,
+      name: 'Unrelated',
+      parentTask: authorApproval,
+    });
+    mockApi.updateTask.mockResolvedValue(moved);
+    // What the server returns afterwards: the open task lists it too
+    const reloaded = linkedTasks().map((t) =>
+      t.id === 1
+        ? {
+            ...t,
+            subTasks: [
+              ...t.subTasks,
+              { id: 4, name: 'Unrelated', status: TaskStatus.NOT_STARTED },
+            ],
+          }
+        : t.id === 4
+        ? moved
+        : t,
+    );
+    mockApi.getTasks
+      .mockResolvedValueOnce(linkedTasks())
+      .mockResolvedValue(reloaded);
+    render(<TasksView anthologyId={5} canEdit />);
+    await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
+
+    await openRow('Author Approval');
+    fireEvent.click(screen.getByText('Add Task +'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('checkbox', { name: /Unrelated/ }));
+    });
+
+    expect(mockApi.updateTask).toHaveBeenCalledWith(5, 4, {
+      parentTaskId: 1,
+    });
+    await waitFor(() => expect(mockApi.getTasks).toHaveBeenCalledTimes(2));
+    await flush();
+    // Ticked in the list, and listed below once it is closed
+    expect(
+      (screen.getByRole('checkbox', { name: /Unrelated/ }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(
+      screen.getAllByRole('listitem').map((item) => item.textContent),
+    ).toEqual(['Send forms', 'Collect forms', 'Unrelated']);
   });
 
   it('keeps the latest reload when an earlier one finishes after it', async () => {

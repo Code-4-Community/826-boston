@@ -384,25 +384,39 @@ button.task-panel__status {
   outline-offset: 2px;
 }
 
-/* The Task row: the task this one belongs to, with a way to change it */
+/* The Parent row: the task this one belongs to, and a × that removes it */
 .task-panel__task-row {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
 }
 
-.task-panel__link-button {
+/* Smaller than in the sub-task list, and only as tall as the row */
+.task-panel__task-row .task-panel__reference {
+  min-height: 28px;
+  padding: 3px 8px;
+}
+
+.task-panel__task-row .task-panel__reference img {
+  width: 16px;
+  height: 16px;
+}
+
+.task-panel__clear {
+  display: flex;
   flex-shrink: 0;
   padding: 0;
   border: none;
+  border-radius: 4px;
   background: none;
-  font-family: var(--font-body);
-  font-size: 14px;
-  color: #aa5e00;
-  text-decoration: underline;
   cursor: pointer;
+}
+
+.task-panel__clear:focus-visible {
+  outline: 2px solid var(--accent-500);
+  outline-offset: 2px;
 }
 
 .task-panel__empty {

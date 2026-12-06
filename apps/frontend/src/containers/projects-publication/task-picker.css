@@ -1,0 +1,150 @@
+/* What a picker menu sits in, next to what opens it */
+.task-picker {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+/* "Add Task +" is a block in the tab, not a value in a row */
+.task-picker--block {
+  align-self: flex-start;
+}
+
+.task-picker__menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 369px;
+  max-width: calc(100vw - 48px);
+  overflow: hidden;
+  border: 1px solid var(--neutral-300);
+  border-radius: 8px;
+  background: #fff;
+  font-family: var(--font-body);
+  color: var(--neutral-600);
+}
+
+/* A value in a row opens a little left of its text; a button, further down */
+.task-picker:not(.task-picker--block) .task-picker__menu {
+  left: -5px;
+}
+
+.task-picker--block .task-picker__menu {
+  top: calc(100% + 12px);
+}
+
+.task-picker__search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 42px;
+  padding: 8px 12px 8px 10px;
+  border-bottom: 1px solid var(--neutral-300);
+}
+
+.task-picker__search img {
+  flex-shrink: 0;
+}
+
+.task-picker__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--neutral-600);
+}
+
+.task-picker__input::placeholder {
+  color: var(--neutral-400);
+  font-style: italic;
+  opacity: 1;
+}
+
+.task-picker__input:focus {
+  outline: none;
+}
+
+/* Long lists scroll; the search and the footer stay put */
+.task-picker__list {
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.task-picker__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: none;
+  background: none;
+  font-family: var(--font-body);
+  font-size: 16px;
+  text-align: left;
+  color: var(--neutral-600);
+  cursor: pointer;
+}
+
+.task-picker__option:hover,
+.task-picker__option:focus-within {
+  background: var(--neutral-200);
+}
+
+/* The status icon and the name sit closer than the other parts of a row */
+.task-picker__option img {
+  flex-shrink: 0;
+  margin-right: -4px;
+}
+
+.task-picker__option .tasks-progress {
+  margin-left: 4px;
+}
+
+.task-picker__checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  border: 1px solid var(--neutral-600);
+  border-radius: 1px;
+  background: none;
+  cursor: pointer;
+}
+
+.task-picker__checkbox:checked {
+  background: url('../../assets/icons/check.svg') center / 8px no-repeat;
+}
+
+.task-picker__empty {
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--neutral-400);
+}
+
+.task-picker__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 10px 10px;
+  border: none;
+  border-top: 1px solid var(--neutral-300);
+  background: var(--neutral-100);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-style: italic;
+  color: var(--neutral-500);
+  cursor: pointer;
+}
