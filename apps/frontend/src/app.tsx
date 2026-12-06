@@ -112,7 +112,11 @@ const router = createBrowserRouter([
 
 export const App: React.FC = () => {
   useEffect(() => {
-    apiClient.getHello().then((res) => console.log(res));
+    apiClient
+      .getHello()
+      .then((res) => console.log(res))
+      // Only a connectivity log; a failed request shouldn't surface as an unhandled rejection
+      .catch(() => undefined);
   }, []);
 
   return <RouterProvider router={router} />;
