@@ -12,6 +12,10 @@ export interface OmchaiPermissions {
   canManageManuscript: boolean;
   canEditProduction: boolean;
   canEditTasks: boolean;
+  /** Add or remove Consulted, Helper, Approver and Informed. */
+  canManageTeam: boolean;
+  /** Add or remove Owners and Managers. */
+  canManageLeads: boolean;
 }
 
 const { OWNER, MANAGER, HELPER, APPROVER } = OmchaiRole;
@@ -22,6 +26,9 @@ const ROLES: Record<keyof OmchaiPermissions, OmchaiRole[]> = {
   canManageManuscript: [OWNER, MANAGER, APPROVER],
   canEditProduction: [OWNER, MANAGER],
   canEditTasks: [OWNER, MANAGER],
+  canManageTeam: [OWNER, MANAGER],
+  // Admins only
+  canManageLeads: [],
 };
 
 export const NO_PERMISSIONS: OmchaiPermissions = {
@@ -30,6 +37,8 @@ export const NO_PERMISSIONS: OmchaiPermissions = {
   canManageManuscript: false,
   canEditProduction: false,
   canEditTasks: false,
+  canManageTeam: false,
+  canManageLeads: false,
 };
 
 export function permissionsFor(
@@ -44,5 +53,7 @@ export function permissionsFor(
     canManageManuscript: allowed('canManageManuscript'),
     canEditProduction: allowed('canEditProduction'),
     canEditTasks: allowed('canEditTasks'),
+    canManageTeam: allowed('canManageTeam'),
+    canManageLeads: allowed('canManageLeads'),
   };
 }
